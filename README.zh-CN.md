@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <em>源码 v1.4.0 · Apple 芯片 Mac（M1 或更新）· macOS 13 或更新版本</em>
+  <em>v1.4.0 · Apple 芯片 Mac（M1 或更新）· macOS 13 或更新版本</em>
   <br>
   <a href="README.md">English</a>
 </p>

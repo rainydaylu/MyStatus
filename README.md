@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <em>Source v1.4.0 · Apple silicon Macs (M1 or newer) · macOS 13 or later</em>
+  <em>v1.4.0 · Apple silicon Macs (M1 or newer) · macOS 13 or later</em>
   <br>
   <a href="README.zh-CN.md">简体中文</a>
 </p>

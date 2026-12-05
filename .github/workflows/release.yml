@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Publish the verified app and source archive
+      - name: Publish the verified app, source archive and checksums
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -27,14 +27,20 @@ jobs:
           version="$(python3 -c 'import plistlib; print(plistlib.load(open("Support/Info.plist", "rb"))["CFBundleShortVersionString"])')"
           tag="v$version"
           app="dist/MyStatus-$version.zip"
-          source="$RUNNER_TEMP/MyStatus-$version-source.zip"
+          artifacts="$RUNNER_TEMP/MyStatus-$version"
+          mkdir -p "$artifacts"
           test -f "$app"
           unzip -t "$app"
-          git archive --format=zip --prefix="MyStatus-$version-source/" --output="$source" HEAD -- . ':(exclude)dist'
+          cp "$app" "$artifacts/"
+          git archive --format=zip --prefix="MyStatus-$version-source/" --output="$artifacts/MyStatus-$version-source.zip" HEAD -- . ':(exclude)dist'
+          (
+            cd "$artifacts"
+            sha256sum "MyStatus-$version.zip" "MyStatus-$version-source.zip" > "MyStatus-$version-SHA256SUMS.txt"
+          )
           if gh release view "$tag" --json isDraft > "$RUNNER_TEMP/release.json" 2>/dev/null; then
             python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1]))["isDraft"] else "Release already published")' "$RUNNER_TEMP/release.json"
           else
             gh release create "$tag" --draft --target "$GITHUB_SHA" --title "MyStatus $version" --notes-file .github/release-notes.md
           fi
-          gh release upload "$tag" "$app" "$source" --clobber
+          gh release upload "$tag" "$artifacts"/* --clobber
           gh release edit "$tag" --draft=false --latest
