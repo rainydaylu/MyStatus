@@ -92,6 +92,7 @@ final class MediaKeyController: ObservableObject {
 
     /// At least one event tap is currently enabled.
     @Published private(set) var isActive = false
+    @Published private(set) var pausedForDebugger = false
 
     @Published private(set) var lastBrightnessKey: String?
     @Published private(set) var brightnessKeyCount = 0
@@ -110,11 +111,13 @@ final class MediaKeyController: ObservableObject {
     }
 
     func handleBrightnessShortcut(_ key: Key) {
+        guard !pausedForDebugger else { return }
         let handled = handler?(Press(key: key, isFineStep: false, isRepeat: false, isMediaEvent: false)) ?? false
         reportBrightness(key, handled: handled, source: "Shortcut")
     }
 
     private func handleHardwarePress(_ key: Key, page: UInt32, time: UInt64) {
+        guard !pausedForDebugger else { return }
         guard !key.preservesFnCombination(isFnDown) else { return }
         let isFunctionKey = page == 0x07
         let flags = NSEvent.modifierFlags
@@ -139,7 +142,7 @@ final class MediaKeyController: ObservableObject {
     }
 
     private func syncHardwareBrightness() {
-        let enabled = shouldObserveHardwareBrightness?() == true
+        let enabled = !pausedForDebugger && shouldObserveHardwareBrightness?() == true
         let next = hardware.sync(enabled: enabled, allowFunctionKeys: Self.handlesStandardKeys)
         if next != hardwareBrightnessState { hardwareBrightnessState = next }
     }
@@ -174,7 +177,8 @@ final class MediaKeyController: ObservableObject {
     /// as access is granted, with no need to restart the app.
     func start() {
         stop()
-        if !Self.isTrusted { Self.requestTrust() }
+        pausedForDebugger = KeyboardDebugSafety.shouldPause
+        if !pausedForDebugger && !Self.isTrusted { Self.requestTrust() }
         restoreTaps()
         syncHardwareBrightness()
         // Permission can be granted or revoked while running. Taps can also be
@@ -215,6 +219,12 @@ final class MediaKeyController: ObservableObject {
     }
 
     private func restoreTaps() {
+        let pause = KeyboardDebugSafety.shouldPause
+        if pause != pausedForDebugger { pausedForDebugger = pause }
+        guard !pause else {
+            if !taps.isEmpty { removeTaps() }
+            return
+        }
         guard Self.isTrusted else {
             if !taps.isEmpty { removeTaps() }
             return
@@ -242,6 +252,12 @@ final class MediaKeyController: ObservableObject {
             eventsOfInterest: mask,
             callback: { _, type, event, context in
                 guard let context else { return Unmanaged.passUnretained(event) }
+                // Ordinary typing does not belong to this controller. Pass it
+                // through without touching AppKit or the media-key state.
+                if type == .keyDown || type == .keyUp {
+                    let code = event.getIntegerValueField(.keyboardEventKeycode)
+                    guard code == kVK_F1 || code == kVK_F2 else { return Unmanaged.passUnretained(event) }
+                }
                 let controller = Unmanaged<MediaKeyController>.fromOpaque(context).takeUnretainedValue()
                 return MainActor.assumeIsolated { controller.handle(type: type, event: event) }
             },

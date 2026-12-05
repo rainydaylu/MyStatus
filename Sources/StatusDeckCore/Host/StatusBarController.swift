@@ -3,8 +3,8 @@ import Carbon
 import Combine
 import StatusDeckKit
 
-/// The main status icon and readouts share one button. Other plugins keep their
-/// own items, and a fallback keeps settings reachable when all items are disabled.
+/// The main icon/readouts and logo light are two adjacent native status items.
+/// A fallback keeps settings reachable when all items are disabled.
 @MainActor
 final class StatusBarController {
     private let manager: PluginManager
@@ -14,7 +14,7 @@ final class StatusBarController {
     private var fallback: NSStatusItem?
     private var cancellable: AnyCancellable?
 
-    private final class ManagedItem {
+    @MainActor private final class ManagedItem: NSObject, NSMenuDelegate {
         let statusItem: NSStatusItem
         var models: [DeckMenuBarItem] = []
         var images: [NSImage?] = []
@@ -22,6 +22,26 @@ final class StatusBarController {
 
         init(statusItem: NSStatusItem) {
             self.statusItem = statusItem
+            super.init()
+        }
+
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            guard let fresh = models.first?.menuProvider?() else { return }
+            menu.removeAllItems()
+            menu.title = fresh.title
+            for item in fresh.items { fresh.removeItem(item); menu.addItem(item) }
+        }
+
+        func setImage(_ image: NSImage?) {
+            statusItem.button?.image = image
+            if models.count == 1, models[0].menuProvider != nil {
+                statusItem.button?.setAccessibilityLabel(models[0].accessibilityLabel ?? "MyStatus")
+                statusItem.button?.toolTip = models[0].accessibilityLabel
+            }
+            if let image {
+                let width = ceil(image.size.width) + 6
+                if statusItem.length != width { statusItem.length = width }
+            }
         }
     }
 
@@ -68,7 +88,11 @@ final class StatusBarController {
 
     private func makeItem(id: String) -> ManagedItem {
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.autosaveName = "StatusDeck.\(id)"
+        // New paired names discard the former shared-button/standalone saved
+        // placement once; AppKit then remembers any user rearrangement normally.
+        if id == TrioIconPlugin.id { statusItem.autosaveName = "StatusDeck.controls.main" }
+        else if id == "com.statusdeck.logolight" { statusItem.autosaveName = "StatusDeck.controls.light" }
+        else { statusItem.autosaveName = "StatusDeck.\(id)" }
         // The in-app switch controls visibility for the primary icon.
         if id == TrioIconPlugin.id { statusItem.isVisible = true }
         let managed = ManagedItem(statusItem: statusItem)
@@ -89,7 +113,20 @@ final class StatusBarController {
         managed.imageCancellables.removeAll()
         managed.models = models
         managed.images = models.map(\.image)
-        managed.statusItem.button?.image = StatusBarGroup.image(managed.images)
+        managed.setImage(StatusBarGroup.image(managed.images))
+        if models.count == 1, models[0].menuProvider != nil {
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            menu.delegate = managed
+            managed.menuNeedsUpdate(menu)
+            managed.statusItem.button?.target = nil
+            managed.statusItem.button?.action = nil
+            managed.statusItem.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
+            managed.statusItem.menu = menu
+        } else {
+            managed.statusItem.menu = nil
+            configure(managed.statusItem)
+        }
         for (index, model) in models.enumerated() {
             let sourceID = ObjectIdentifier(model)
             let subscription = model.$image
@@ -99,7 +136,7 @@ final class StatusBarController {
                         guard let managed, managed.models.indices.contains(index),
                               ObjectIdentifier(managed.models[index]) == sourceID else { return }
                         managed.images[index] = image
-                        managed.statusItem.button?.image = StatusBarGroup.image(managed.images)
+                        managed.setImage(StatusBarGroup.image(managed.images))
                     }
                 }
             managed.imageCancellables.append(subscription)
@@ -129,9 +166,7 @@ final class StatusBarController {
         if NSApp.currentEvent?.type == .rightMouseUp {
             panel.close()
             showMenu(from: sender)
-        } else {
-            panel.toggle(from: sender)
-        }
+        } else { panel.toggle(from: sender) }
     }
 
     private func showMenu(from button: NSStatusBarButton) {
@@ -165,11 +200,16 @@ struct StatusBarGroup {
 
     static func groups(_ sources: [(String, DeckMenuBarItem)]) -> [StatusBarGroup] {
         let mainIDs = [TrioIconPlugin.id, StatsPillPlugin.id]
+        let lightID = "com.statusdeck.logolight"
         let main = mainIDs.compactMap { id in sources.first(where: { $0.0 == id })?.1 }
-        let independent = sources.filter { !mainIDs.contains($0.0) }
+        var result: [StatusBarGroup] = []
+        if !main.isEmpty { result.append(StatusBarGroup(id: TrioIconPlugin.id, models: main)) }
+        if let light = sources.first(where: { $0.0 == lightID })?.1 {
+            result.append(StatusBarGroup(id: lightID, models: [light]))
+        }
+        result += sources.filter { !mainIDs.contains($0.0) && $0.0 != lightID }
             .map { StatusBarGroup(id: $0.0, models: [$0.1]) }
-        guard !main.isEmpty else { return independent }
-        return [StatusBarGroup(id: TrioIconPlugin.id, models: main)] + independent
+        return result
     }
 
     static func image(_ sources: [NSImage?]) -> NSImage? {
@@ -213,8 +253,12 @@ struct StatusBarGroup {
             return true
         }
         combined.isTemplate = false
+        // This image already caches per-scale rasters. AppKit must not cache an
+        // additional 1x copy and stretch it on a Retina menu-bar replica.
+        combined.cacheMode = .never
         return combined
     }
+
 }
 
 /// Takes scroll events on the status button and leaves every click to the button

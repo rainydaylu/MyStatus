@@ -17,7 +17,7 @@ final class SoundPlugin: BuiltInPlugin {
             symbol: "speaker.wave.2.fill",
             category: .control,
             sortOrder: 100,
-            permissions: ["开启软件音量时需要“系统录音”权限：系统声音会经过本应用调整音量后再播放，不会录制或保存。"]
+            permissions: ["系统音频模式需要“系统录音”权限；虚拟声卡模式需要安装驱动。声音只用于实时处理，不会录制或保存。"]
         ), services: services)
     }
 
@@ -166,7 +166,9 @@ private struct SoftwareVolumeStatus: View {
     @Environment(\.deckTheme) private var theme
 
     var body: some View {
-        if model.isSoftwareVolumeOffered {
+        if model.software.mode == .virtualDevice {
+            if case let .failed(message) = model.software.state { caption(message) }
+        } else if model.isSoftwareVolumeOffered {
             caption(DeckL("拖动滑块即可调节。第一次会询问“系统录音”权限：声音只是经过 MyStatus 调整音量，不会被录制或保存。"))
         } else if model.route == .software {
             switch model.software.state {
@@ -302,7 +304,7 @@ private struct OutputSection: View {
         switch model.route {
         case .hardware: return nil
         case .ddc: return DeckL("DDC 音量")
-        case .software: return DeckL("软件音量")
+        case .software: return model.software.mode == .virtualDevice ? DeckL("虚拟声卡", "Virtual audio device") : DeckL("软件音量")
         case .softwareAvailable: return DeckL("拖动滑块开启软件音量")
         case .unavailable: return DeckL("不能调节音量")
         }
@@ -359,6 +361,47 @@ private struct SoundSettings: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
         Button(DeckL("重新检测显示器的 DDC 音量")) { model.displays.resetVolumeCheck() }
+        VirtualAudioModeSettings(software: model.software)
+    }
+}
+
+private struct VirtualAudioModeSettings: View {
+    @ObservedObject var software: SoftwareVolumeController
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker(DeckL("软件音量模式", "Software volume mode"), selection: Binding(
+                get: { software.mode }, set: { software.setMode($0) }
+            )) {
+                ForEach(SoftwareVolumeMode.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .disabled(software.driverInstaller.isInstalling)
+            VirtualAudioInstallation(installer: software.driverInstaller)
+            if let error = software.modeError {
+                Text(error).font(.footnote).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.top, 8)
+    }
+}
+
+private struct VirtualAudioInstallation: View {
+    @ObservedObject var installer: VirtualAudioDriverInstaller
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if installer.isReady {
+                Text(DeckL("虚拟声卡已安装 · 实验模式", "Virtual audio installed · Experimental"))
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else {
+                Button(installer.isInstalling ? DeckL("正在安装…", "Installing…") : DeckL("安装虚拟声卡…", "Install virtual audio…")) {
+                    installer.install()
+                }
+                .disabled(installer.isInstalling)
+                Text(DeckL("需要管理员授权，安装时声音会短暂中断。原系统音频方式可随时切回。", "Administrator approval is required. Audio briefly stops during installation. You can switch back to System audio at any time."))
+                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if let error = installer.error { Text(error).font(.footnote).foregroundStyle(.orange) }
+        }
+        .onAppear { installer.refresh() }
     }
 }
 
@@ -540,7 +583,7 @@ final class MediaKeysPlugin: BuiltInPlugin {
 
     /// Only there while something is missing, right below the sliders the keys drive.
     override var sections: [DeckSection] {
-        guard !keys.isActive else { return [] }
+        guard !keys.isActive && !keys.pausedForDebugger else { return [] }
         return [DeckSection(id: "mediakeys", title: DeckL("键盘按键")) {
             MediaKeysNotice()
         }]
@@ -679,7 +722,9 @@ private struct MediaKeysSettings: View {
             Text(DeckL("鼠标在外接屏时调该屏；在内建屏时调第一台外接屏。关闭此项则始终跟随鼠标。", "Adjust the external display under the pointer, or the first external display when the pointer is on the built-in screen. Turn this off to always follow the pointer."))
                 .font(.footnote).foregroundStyle(.secondary)
             HStack {
-                Text(keys.isActive ? DeckL("按键监听已启用", "Key listener enabled") : DeckL("需要辅助功能权限", "Accessibility permission required"))
+                Text(keys.pausedForDebugger
+                     ? DeckL("已连接调试器，暂停按键接管", "Debugger attached; keyboard interception paused")
+                     : keys.isActive ? DeckL("按键监听已启用", "Key listener enabled") : DeckL("需要辅助功能权限", "Accessibility permission required"))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button(DeckL("重新连接按键", "Reconnect keys"), action: reconnect)

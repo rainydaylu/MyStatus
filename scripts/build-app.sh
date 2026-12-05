@@ -33,6 +33,15 @@ fi
 cp Support/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp -R LICENSES THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/"
 
+# Optional output-only virtual audio mode. Installation remains an explicit
+# action in settings; bundling it never changes the user's audio devices.
+python3 scripts/build-audio-driver.py
+ditto --norsrc --noextattr build/virtual-audio/MyStatusAudio.driver "$APP/Contents/Resources/MyStatusAudio.driver"
+swiftc -O -target "$(uname -m)-apple-macos13.0" -module-cache-path "$CLANG_MODULE_CACHE_PATH" \
+    Sources/StatusDeckCore/Services/Control/VirtualAudioDevices.swift Sources/StatusDeckAudioGuard/main.swift \
+    -o "$APP/Contents/MacOS/mystatus-audio-guard"
+codesign --force --sign - --identifier local.statusdeck.audio-guard "$APP/Contents/MacOS/mystatus-audio-guard"
+
 # Plugins and the app share the one library in Frameworks, found through this path.
 install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/mystatus"
 # Drop linker debug maps with absolute build paths from the distributed binaries.

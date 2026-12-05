@@ -3,6 +3,12 @@
 MyStatus incorporates parts of open-source projects.
 Their licence texts are in `LICENSES/`.
 
+## libASPL
+
+- Source: <https://github.com/gavv/libASPL>, pinned revision in `Drivers/MyStatusAudio/Vendor/libASPL/UPSTREAM.txt`.
+- Licence: MIT (`LICENSES/libASPL-MIT.txt`). The original Apple sample notices are retained alongside the vendored source and in the driver bundle.
+- Used for the optional output-only MyStatus Virtual Audio HAL driver. MyStatus supplies its own protected shared-memory transport and playback engine.
+
 ## Fanny macOS Fan Control
 
 - Source: <https://github.com/ShahzaibAli02/Fanny-MacOs-FanControl>, `Core/SMC.swift`

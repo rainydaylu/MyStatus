@@ -47,6 +47,7 @@ enum LogoMode: String, Codable, CaseIterable, Identifiable {
 
 struct LogoPreferences: Codable, Equatable {
     var enabled = true
+    var showMenuBar = true
     var mode = LogoMode.steady
     var brightness = 0.7
     var cycleSeconds = 6.0
@@ -64,13 +65,14 @@ struct LogoPreferences: Codable, Equatable {
 
     // New modes must not discard the user's brightness, music, or lid settings.
     private enum CodingKeys: String, CodingKey {
-        case enabled, mode, brightness, cycleSeconds, dimFloor, musicGain, musicResponse
+        case enabled, showMenuBar, mode, brightness, cycleSeconds, dimFloor, musicGain, musicResponse
         case darkBetweenBeats, clickFlash, keepClosed, closedMinutes, shortcuts, morseText
     }
     init(from decoder: Decoder) throws {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? enabled
+        showMenuBar = try c.decodeIfPresent(Bool.self, forKey: .showMenuBar) ?? showMenuBar
         mode = try c.decodeIfPresent(LogoMode.self, forKey: .mode) ?? mode
         brightness = try c.decodeIfPresent(Double.self, forKey: .brightness) ?? brightness
         cycleSeconds = try c.decodeIfPresent(Double.self, forKey: .cycleSeconds) ?? cycleSeconds

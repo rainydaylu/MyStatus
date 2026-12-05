@@ -108,6 +108,7 @@ enum TrioIconRenderer {
             return true
         }
         image.isTemplate = false
+        image.cacheMode = .never
         return image
     }
 
@@ -282,7 +283,7 @@ private struct StatsPillSettings: View {
     }
 }
 
-/// The compact two-line readout: network speed, CPU and memory in one pill.
+/// Compact two-line readouts drawn directly on the system menu bar.
 enum StatusPillRenderer {
     struct Content: Equatable {
         var upload: String?
@@ -301,10 +302,6 @@ enum StatusPillRenderer {
 
         let size = NSSize(width: width, height: height)
         let drawing: (NSRect) -> Bool = { rect in
-            let pill = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 1.5), xRadius: 7, yRadius: 7)
-            NSColor.black.withAlphaComponent(0.16).setFill()
-            pill.fill()
-
             let small = NSFont.systemFont(ofSize: 7.5, weight: .semibold)
             let digits = NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .medium)
             let value = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)

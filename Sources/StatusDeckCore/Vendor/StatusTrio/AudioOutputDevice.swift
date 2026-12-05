@@ -53,4 +53,9 @@ struct AudioOutputDevice: Identifiable, Hashable, Sendable {
         AudioOutputDevice(id: id, name: name, uid: uid, isCurrent: isCurrent, volume: volume,
                           transport: transport, dataSource: dataSource, iconURL: iconURL, modelUID: modelUID)
     }
+
+    func replacingCurrent(_ isCurrent: Bool) -> AudioOutputDevice {
+        AudioOutputDevice(id: id, name: name, uid: uid, isCurrent: isCurrent, volume: volume,
+                          transport: transport, dataSource: dataSource, iconURL: iconURL, modelUID: modelUID)
+    }
 }

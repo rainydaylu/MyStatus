@@ -1,10 +1,10 @@
 {
   "id": "com.statusdeck.logolight",
   "name": "标志灯光",
-  "summary": "插件 5 · 独立调节 Apple 标志亮度，支持呼吸、电池、音乐、编程状态、输入互动与循环摩斯电码。",
+  "summary": "插件 5 · Apple 标志灯光与菜单栏快捷切换，支持呼吸、电池、音乐、编程状态、输入互动与循环摩斯电码。",
   "symbol": "lightbulb",
-  "version": "1.0.3",
-  "adapterRevision": 4,
+  "version": "1.1.0",
+  "adapterRevision": 8,
   "category": "tools",
   "sortOrder": 400,
   "apiVersion": 2,
@@ -13,7 +13,7 @@
     "logo-light-helper"
   ],
   "permissions": [
-    "需要可独立控制的发光 Apple 标志硬件。所有控制均位于本插件设置页。",
+    "需要可独立控制的发光 Apple 标志硬件。可在菜单栏切换模式，在插件设置页调整详细参数。",
     "音乐互动按需使用系统音频；打字互动按需使用输入监控。不保存音频或输入文字。"
   ]
 }

@@ -56,6 +56,7 @@ import SwiftUI
     }
 
     var needsRecovery: Bool { device.hasRecovery }
+    func openSettings() { host?.openSettings(pluginID: LogoPaths.id) }
 
     func start(host: any DeckHost) {
         guard !host.isDryRun, !stopped else { return }
@@ -111,6 +112,7 @@ import SwiftUI
         let normalized = settings.normalized()
         guard settings == normalized else { settings = normalized; return }
         if let bytes = try? JSONEncoder().encode(settings) { defaults.set(bytes, forKey: "configuration") }
+        if previous.showMenuBar != settings.showMenuBar { host?.pluginContentDidChange() }
         guard !stopped, active else { return }
         if settings.keepClosed, closedDeadline == nil || previous.closedMinutes != settings.closedMinutes {
             closedDeadline = Date().addingTimeInterval(Double(settings.closedMinutes) * 60)
@@ -286,13 +288,16 @@ import SwiftUI
 
 @MainActor final class LogoPlugin: DeckPlugin {
     let manifest = PluginManifest(id: LogoPaths.id, name: "标志灯光", summary: "Apple 标志亮度、呼吸、电池、音乐、编程状态与输入互动。",
-                                  symbol: "lightbulb", version: "1.0.3", category: .tools, enabledByDefault: false, sortOrder: 400)
+                                  symbol: "lightbulb", version: "1.1.0", category: .tools, enabledByDefault: false, sortOrder: 400)
     private(set) var runtime: LogoRuntime?
+    private var menuBar: LogoMenuBarController?
+    var menuBarItem: DeckMenuBarItem? { menuBar?.isVisible == true ? menuBar?.item : nil }
     func activate(host: any DeckHost) {
         guard !host.isDryRun, runtime == nil else { return }
         let runtime = LogoRuntime(); self.runtime = runtime; runtime.start(host: host)
+        menuBar = LogoMenuBarController(runtime: runtime)
     }
-    func deactivate() { runtime?.stop(); runtime = nil }
+    func deactivate() { menuBar?.stop(); menuBar = nil; runtime?.stop(); runtime = nil }
     var sections: [DeckSection] { [] }
     var settingsView: AnyView? {
         guard let runtime else { return AnyView(Text(DeckL("灯光控制均位于此设置页。", "All light controls live in this settings page."))) }

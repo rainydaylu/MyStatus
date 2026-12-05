@@ -100,12 +100,15 @@ public struct DeckSection: Identifiable {
     }
 }
 
-/// A menu bar icon owned by a plugin. Clicking it opens the panel.
+/// A menu bar icon owned by a plugin. By default, clicking opens the panel.
 @MainActor
 public final class DeckMenuBarItem: ObservableObject {
     @Published public var image: NSImage?
     /// Scrolling over the icon; the argument is a fraction of the full range.
     public var onScroll: ((Double) -> Void)?
+    /// Optional native menu for this icon.
+    public var menuProvider: (() -> NSMenu)?
+    public var accessibilityLabel: String?
 
     public init(image: NSImage? = nil) {
         self.image = image

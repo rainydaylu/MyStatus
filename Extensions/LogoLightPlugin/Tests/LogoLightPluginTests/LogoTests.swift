@@ -26,10 +26,12 @@ import Testing
         var p = LogoPreferences(); p.mode = .music; p.brightness = 0.31; p.musicGain = 1.7; p.keepClosed = true
         var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(p)) as? [String: Any])
         json.removeValue(forKey: "morseText")
+        json.removeValue(forKey: "showMenuBar")
         let decoded = try JSONDecoder().decode(LogoPreferences.self, from: JSONSerialization.data(withJSONObject: json))
         #expect(decoded.mode == .music && decoded.brightness == 0.31 && decoded.musicGain == 1.7)
         #expect(decoded.keepClosed)
         #expect(decoded.morseText == "SOS")
+        #expect(decoded.showMenuBar)
     }
 
     @Test func morsePreviewMatchesTheTransmittedTextAndNormalizesOneLine() {
@@ -173,6 +175,47 @@ import Testing
 }
 
 @MainActor @Suite struct LogoPluginContractTests {
+    @Test func modeIconsCarryNativeRetinaRepresentations() {
+        for mode in LogoMode.allCases {
+            let image = LogoMenuBarIcon.image(on: true, mode: mode)
+            let bitmaps = image.representations.compactMap { $0 as? NSBitmapImageRep }
+            #expect(image.isTemplate && image.size == NSSize(width: 22, height: 22))
+            #expect(Set(bitmaps.map(\.pixelsWide)) == [22, 44, 66])
+            #expect(bitmaps.allSatisfy { $0.size == image.size })
+        }
+    }
+
+    @Test func menuBarSwitchesModesAndHidingItDoesNotDisableTheLight() async throws {
+        _ = NSApplication.shared
+        let domain = "logo.tests." + UUID().uuidString
+        let store = UserDefaults(suiteName: domain)!
+        defer { store.removePersistentDomain(forName: domain) }
+        let device = FixtureDevice(), host = FixtureHost(); host.isDryRun = false
+        let runtime = LogoRuntime(device: device, store: store, sound: FixtureSound(), observesSystemEvents: false)
+        runtime.start(host: host)
+        defer { runtime.stop() }
+        for _ in 0..<100 where !runtime.active { await Task.yield() }
+        let controller = LogoMenuBarController(runtime: runtime)
+        defer { controller.stop() }
+        let menu = try #require(controller.item.menuProvider?())
+        #expect(Set(menu.items.compactMap { $0.representedObject as? String }) == Set(LogoMode.allCases.map(\.rawValue)))
+        let index = try #require(menu.items.firstIndex { ($0.representedObject as? String) == LogoMode.breathing.rawValue })
+        menu.performActionForItem(at: index)
+        #expect(runtime.settings.mode == .breathing)
+        #expect(runtime.active && runtime.settings.enabled)
+        let refreshed = controller.makeMenu()
+        #expect(refreshed.item(at: index)?.state == .on)
+        runtime.settings.showMenuBar = false
+        #expect(!controller.isVisible)
+        #expect(runtime.active && runtime.settings.enabled)
+        let saved = LogoRuntime(device: FixtureDevice(), store: store, observesSystemEvents: false)
+        #expect(!saved.settings.showMenuBar && saved.settings.mode == .breathing)
+        controller.stop()
+        runtime.settings.showMenuBar = true
+        try await Task.sleep(nanoseconds: 5_000_000)
+        #expect(controller.item.menuProvider == nil && !controller.isVisible, "A stopped plug-in must not recreate a status item")
+    }
+
     @Test func inactiveAnimationUsesTheSlowTimerAndAudioRetryRestoresResponsiveness() async {
         let domain = "logo.tests." + UUID().uuidString
         let store = UserDefaults(suiteName: domain)!

@@ -4,8 +4,33 @@ import Testing
 @testable import StatusDeckCore
 
 @MainActor
-@Suite("Combined menu bar button")
+@Suite("Adjacent menu bar buttons")
 struct StatusBarTests {
+    @Test func drawingAtOneScaleDoesNotBlurTheNextRetinaDraw() throws {
+        let source = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { _ in
+            NSColor.black.setFill()
+            NSRect(x: 3, y: 1, width: 1, height: 10).fill()
+            return true
+        }
+        source.cacheMode = .never
+        let image = try #require(StatusBarGroup.image([source, solidImage(.black, size: NSSize(width: 8, height: 12))]))
+        for scale in [1, 2] {
+            let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(image.size.width) * scale,
+                pixelsHigh: 12 * scale, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            bitmap.size = image.size
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = try #require(NSGraphicsContext(bitmapImageRep: bitmap))
+            image.draw(in: NSRect(origin: .zero, size: image.size))
+            NSGraphicsContext.restoreGraphicsState()
+            if scale == 2 {
+                #expect(bitmap.colorAt(x: 6, y: 12)?.alphaComponent == 1)
+                #expect(bitmap.colorAt(x: 5, y: 12)?.alphaComponent == 0)
+                #expect(bitmap.colorAt(x: 8, y: 12)?.alphaComponent == 0)
+            }
+        }
+    }
+
     @Test func repeatedStatusBarReplicaDrawsReuseTheSameSourcePixels() throws {
         var drawings = 0
         let source = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { bounds in
@@ -38,22 +63,26 @@ struct StatusBarTests {
         #expect(reps.allSatisfy { $0.size == image.size })
         #expect(image.tiffRepresentation != nil)
     }
-    @Test func trioPrecedesReadoutsInOneGroupRegardlessOfPluginOrder() throws {
+    @Test func mainAndLightAreAdjacentSeparateGroupsRegardlessOfPluginOrder() throws {
         let trio = DeckMenuBarItem()
         let readouts = DeckMenuBarItem()
         let external = DeckMenuBarItem()
+        let light = DeckMenuBarItem()
         let groups = StatusBarGroup.groups([
+            ("com.statusdeck.logolight", light),
             (StatsPillPlugin.id, readouts),
             ("com.test.external", external),
             (TrioIconPlugin.id, trio)
         ])
-        #expect(groups.count == 2)
+        #expect(groups.count == 3)
         let main = try #require(groups.first)
         #expect(main.id == TrioIconPlugin.id)
         #expect(main.models.count == 2)
         #expect(main.models[0] === trio)
         #expect(main.models[1] === readouts)
-        #expect(groups[1].models.first === external)
+        #expect(groups[1].id == "com.statusdeck.logolight")
+        #expect(groups[1].models.count == 1 && groups[1].models.first === light)
+        #expect(groups[2].models.first === external)
     }
 
     @Test func eitherSwitchCanLeaveTheOtherPartInTheSameButton() throws {

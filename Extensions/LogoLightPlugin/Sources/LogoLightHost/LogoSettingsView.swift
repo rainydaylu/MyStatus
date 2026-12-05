@@ -22,6 +22,8 @@ struct LogoSettingsView: View {
                     else { Button(DeckL("重新连接", "Reconnect")) { runtime.connect() } }
                 }.disabled(runtime.connecting)
             }
+            Toggle(DeckL("在菜单栏显示标志灯光", "Show logo light in the menu bar"), isOn: $runtime.settings.showMenuBar)
+                .accessibilityIdentifier("logolight.menu-bar")
             controls.disabled(!runtime.active)
             HStack {
                 Text(DeckL("关闭插件后恢复原有灯光设置", "Disabling the plug-in restores the original light settings"))

@@ -4,6 +4,7 @@
 #define CPRIVATE_API_H
 
 #include <CoreFoundation/CoreFoundation.h>
+#include "StatusDeckAudioBridge.h"
 #include <CoreGraphics/CoreGraphics.h>
 #include <IOKit/IOKitLib.h>
 #include <IOKit/graphics/IOGraphicsTypes.h>

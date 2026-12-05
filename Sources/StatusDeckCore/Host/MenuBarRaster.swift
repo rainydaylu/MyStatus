@@ -7,6 +7,7 @@ enum MenuBarRaster {
                       drawing: (NSRect) -> Bool) -> NSImage? {
         guard size.width > 0, size.height > 0 else { return nil }
         let result = NSImage(size: size)
+        result.cacheMode = .never
         let appearance = NSAppearance.currentDrawing()
         for scale in scales {
             guard scale.isFinite, scale > 0,

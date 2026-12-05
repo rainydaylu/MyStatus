@@ -168,7 +168,11 @@ final class AudioController: ObservableObject {
 
     func refreshDevices() {
         // Our own private aggregate device shows up here too, but it is no choice to offer.
-        outputs = output.outputDevices().filter { !SoftwareVolumeDevice.isOurs(uid: $0.uid) }
+        let virtualSelected = VirtualAudioDevice.isSelected
+        let physicalUID = UserDefaults.standard.string(forKey: VirtualAudioDevice.targetKey)
+        outputs = output.outputDevices()
+            .filter { !SoftwareVolumeDevice.isOurs(uid: $0.uid) && $0.uid != VirtualAudioDevice.uid }
+            .map { virtualSelected ? $0.replacingCurrent($0.uid == physicalUID) : $0 }
         inputs = CoreAudioInputReader.devices()
         let set = Set(outputs.compactMap(\.uid))
         if set != outputDeviceSet { outputDeviceSet = set }

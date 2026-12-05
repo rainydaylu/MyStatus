@@ -4,6 +4,7 @@ import StatusDeckKit
 import SwiftUI
 
 public enum StatusDeckApp {
+    @MainActor private static var instanceLock: SingleInstanceLock?
     @MainActor
     public static func run() {
         let arguments = CommandLine.arguments
@@ -51,17 +52,31 @@ public enum StatusDeckApp {
         // audio returns its device before the new instance starts.
         guard prepareSingleInstance(replacingRunningInstance: arguments.contains("--replace-running-instance")) else { return }
 
+        // Recover an abandoned virtual default before constructing audio models.
+        if VirtualAudioDevice.isSelected,
+           let output = UserDefaults.standard.string(forKey: VirtualAudioDevice.targetKey) {
+            VirtualAudioDevice.restore(output: output, system: UserDefaults.standard.string(forKey: VirtualAudioDevice.systemKey))
+        }
+
         let delegate = AppDelegate()
         application.delegate = delegate
-        withExtendedLifetime(delegate) { application.run() }
+        // The exclusive lease is a process-lifetime resource, not just a
+        // startup check. Keep it alive explicitly across the AppKit run loop.
+        withExtendedLifetime((delegate, instanceLock)) { application.run() }
     }
 
     @MainActor
     private static func prepareSingleInstance(replacingRunningInstance: Bool) -> Bool {
-        guard let identifier = Bundle.main.bundleIdentifier else { return true }
-        let others = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
-            .filter { $0 != NSRunningApplication.current }
-        guard !others.isEmpty else { return true }
+        let identifier = Bundle.main.bundleIdentifier
+        // SwiftPM/debug executables may have no Bundle ID. They must still
+        // recognize the installed app and other unbundled MyStatus launches.
+        let others = NSWorkspace.shared.runningApplications.filter { app in
+            guard app.processIdentifier != getpid() else { return false }
+            return app.bundleIdentifier == "local.statusdeck.app"
+                || (identifier != nil && app.bundleIdentifier == identifier)
+                || ["mystatus", "StatusDeck"].contains(app.executableURL?.lastPathComponent ?? "")
+        }
+        guard !others.isEmpty else { return acquireInstanceLock() }
         let here = Bundle.main.bundleURL.standardizedFileURL
         let currentBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
         if let currentBuild,
@@ -91,7 +106,21 @@ public enum StatusDeckApp {
             alert.runModal()
             return false
         }
-        return true
+        return acquireInstanceLock()
+    }
+
+    @MainActor private static func acquireInstanceLock() -> Bool {
+        do {
+            let folder = HostController.supportDirectory
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            instanceLock = try SingleInstanceLock(url: folder.appendingPathComponent("app-instance.lock"))
+            return true
+        } catch {
+            NSRunningApplication.runningApplications(withBundleIdentifier: "local.statusdeck.app").first?
+                .activate(options: [.activateIgnoringOtherApps])
+            FileHandle.standardError.write(Data("MyStatus cannot acquire its single-instance lock: \(error)\n".utf8))
+            return false
+        }
     }
 }
 

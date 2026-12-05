@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <em>v1.3.9 · Apple silicon Macs (M1 or newer) · macOS 13 or later</em>
+  <em>Source v1.4.0 · Apple silicon Macs (M1 or newer) · macOS 13 or later</em>
   <br>
   <a href="README.zh-CN.md">简体中文</a>
 </p>
@@ -80,6 +80,8 @@ The **Displays** and **Sound** sliders are available directly in the panel. Use 
 - **Wi-Fi and Bluetooth.** Check connection status, Wi-Fi signal and channel, or battery levels for supported Bluetooth devices. To join a different Wi-Fi network, open **System Settings**.
 - **Keyboard controls.** The **Media keys** option lets you use the brightness keys for a supported external display and the volume keys for a supported output. macOS asks for Accessibility access when you enable keyboard control.
 
+In **Settings → Sound → Software volume mode**, choose **System audio** or the experimental **Virtual audio device**. The original system-audio mode is retained. Virtual mode uses an output-only driver to forward playback without a process tap; the current prototype supports stereo at 48 kHz. Installing the optional driver needs administrator authorization and briefly interrupts audio. The driver currently uses temporary signing and has not been notarized. Other features, such as music-responsive lighting, can still request system audio.
+
 ## Find something you copied
 
 Press <kbd>Shift</kbd> + <kbd>Command</kbd> + <kbd>V</kbd> to open clipboard history. Search, filter by type or source app, pin entries, or organize them with colored tags. Hover over or click an entry to open its preview. Double-click to copy the original content once and close the clipboard; press <kbd>Esc</kbd> to close both panes. Use **Copy plain text** in the context menu to remove formatting. Select an entry and press <kbd>Return</kbd> to reuse it; if it is copied rather than pasted, press <kbd>Command</kbd> + <kbd>V</kbd> in the target app.
@@ -95,6 +97,8 @@ Clipboard history is stored locally in a user-only folder without encryption. Yo
 ## Make the panel yours
 
 Use **Edit Controls** to turn cards on or off and drag them into the order you want. The combined battery, Wi-Fi, and volume icon and live network speeds are on by default. CPU and memory readouts are off by default and can be enabled separately in the menu bar readout settings.
+
+Menu bar speeds are drawn without a background capsule. The main status icon and readouts share one button; Logo light has a separate nearby button with a native mode menu. Its filled or outlined bulb indicates the power setting, and a lower-right badge identifies the selected mode. The light button appears by default when the plug-in is enabled and can be hidden in its settings.
 
 In **Preferences**, choose a light or dark appearance or follow the system setting. Adjust how translucent the cards are, how strongly the background is tinted, and how much the desktop behind the panel is blurred. MyStatus uses Liquid Glass on macOS 26 and a frosted appearance on earlier versions.
 
@@ -122,7 +126,7 @@ Enable the extensions you want in **Edit Controls**. **Plugin updates** can chec
 | If you want to… | What to check |
 | --- | --- |
 | Adjust an external display from the keyboard or use Mos | Allow MyStatus in **System Settings → Privacy & Security → Accessibility**. |
-| Adjust monitor audio with Software Volume | Check system audio permission when macOS prompts you. The app uses the audio stream to adjust playback and does not save a recording. |
+| Adjust monitor audio with Software Volume | System-audio mode needs system audio permission. Optional virtual-device mode needs an administrator-authorized driver installation. Neither mode saves a recording. |
 | See the name of your Wi-Fi network | Allow location access when prompted. The panel can show connection status without the network name. |
 | Change fan speed or Low Power Mode | Some hardware supports these controls and macOS can require administrator authorization. |
 | Report a problem | Include your macOS version, Mac model, and the feature you were using. [Open an issue on GitHub](https://github.com/rainydaylu/MyStatus/issues). |
@@ -142,6 +146,8 @@ open build/MyStatus.app
 ```
 
 Run tests with `./scripts/test.sh`. Start plugin development with [StatusDeckKit](Packages/StatusDeckKit) and the [Keep Awake example](Examples/KeepAwakePlugin). Third-party plugins run inside MyStatus with its permissions.
+
+Debug and installed launches share a single-instance guard. Keyboard interception pauses while a debugger is attached; use `--allow-debug-key-events` only when deliberately testing those keys.
 
 </details>
 

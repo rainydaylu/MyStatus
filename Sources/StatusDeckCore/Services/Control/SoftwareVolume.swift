@@ -127,7 +127,8 @@ enum SoftwareVolumeError: Error, LocalizedError {
 
 /// One running tap, aggregate device and IO callback. Created to run, destroyed to stop.
 @available(macOS 14.2, *)
-final class SoftwareVolumeEngine {
+final class SoftwareVolumeEngine: VolumeProcessingEngine {
+    let mode = SoftwareVolumeMode.systemAudio
     static var deviceUIDPrefix: String { SoftwareVolumeDevice.uidPrefix }
 
     private var tapID = AudioObjectID(kAudioObjectUnknown)
@@ -307,14 +308,20 @@ final class SoftwareVolumeController: ObservableObject {
     @Published private(set) var isMuted = false
     /// Something is playing through the engine right now.
     @Published private(set) var isSignalPresent = false
+    @Published private(set) var mode = SoftwareVolumeMode.systemAudio
+    @Published private(set) var modeError: String?
+    let driverInstaller = VirtualAudioDriverInstaller()
 
     private let defaults = PluginDefaults(pluginID: "com.statusdeck.sound")
     private let permission: () -> AudioCapturePermission.Status
     private let engineQueue = DispatchQueue(label: "statusdeck.softwarevolume.control", qos: .userInitiated)
-    private var engine: AnyObject?
+    private var engine: (any VolumeProcessingEngine)?
     /// The output the engine should be on. Kept apart from the state so that a failed
     /// start is not retried by every unrelated change that asks to sync.
     private var desiredUID: String?
+    private var desiredMode = SoftwareVolumeMode.systemAudio
+    private var driverReadyCancellable: AnyCancellable?
+    private var driverChangesCancellable: AnyCancellable?
     /// Makes a start that finishes after a newer decision discard itself.
     private var generation = 0
 
@@ -327,6 +334,22 @@ final class SoftwareVolumeController: ObservableObject {
         self.permission = permission
         // 100% is unity gain: switching this on does not change how loud anything is.
         value = defaults.double("softwareVolume", default: 1)
+        mode = SoftwareVolumeMode(rawValue: defaults.string("processingMode") ?? "") ?? .systemAudio
+        desiredMode = mode
+        driverChangesCancellable = driverInstaller.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        driverReadyCancellable = driverInstaller.$isReady
+            .dropFirst().removeDuplicates().filter { $0 }
+            .sink { [weak self] _ in self?.restartIfRunning() }
+    }
+
+    var runningMode: SoftwareVolumeMode? { engine?.mode }
+    var runningOutputUID: String? { desiredUID }
+    func setMode(_ value: SoftwareVolumeMode) {
+        guard value != mode else { return }
+        mode = value
+        modeError = nil
+        defaults.set(value.rawValue, forKey: "processingMode")
+        run(onOutput: desiredUID)
     }
 
     func isEnabled(forOutput uid: String?) -> Bool {
@@ -345,13 +368,14 @@ final class SoftwareVolumeController: ObservableObject {
     /// so this is safe to call as often as things change. `nil` stops it, and sound
     /// returns to its normal path at once.
     func run(onOutput uid: String?) {
-        guard uid != desiredUID else { return }
+        guard uid != desiredUID || desiredMode != mode else { return }
         desiredUID = uid
-        teardown()
-        if let uid { begin(uid: uid) }
+        desiredMode = mode
+        if let uid { begin(uid: uid) } else { teardown() }
     }
 
     private func begin(uid: String) {
+        if mode == .virtualDevice { launch(uid: uid); return }
         switch permission() {
         case .authorized:
             launch(uid: uid)
@@ -385,9 +409,21 @@ final class SoftwareVolumeController: ObservableObject {
         generation += 1
         let token = generation
         let gain = effectiveGain
+        let requestedMode = mode
+        let previous = engine
         state = .starting
         engineQueue.async { [weak self] in
-            let result = Result { try SoftwareVolumeEngine(outputUID: uid, initialGain: gain) }
+            // Keep the original muted route alive until the replacement is
+            // ready. This prevents a burst at the display's unscaled volume.
+            previous?.setGain(0)
+            let result = Result<any VolumeProcessingEngine, Error> {
+                if requestedMode == .virtualDevice {
+                    return try VirtualAudioEngine(outputUID: uid, initialGain: gain,
+                                                  replacing: previous as? VirtualAudioEngine)
+                }
+                return try SoftwareVolumeEngine(outputUID: uid, initialGain: gain)
+            }
+            if case .failure = result { previous?.setGain(gain) }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self, self.generation == token else {
@@ -399,10 +435,18 @@ final class SoftwareVolumeController: ObservableObject {
                     case let .success(engine):
                         self.engine = engine
                         self.state = .running
+                        self.modeError = nil
                         // The slider may have moved while this was starting.
                         self.applyGain()
+                        self.discard(previous)
                     case let .failure(error):
-                        self.state = .failed(error.localizedDescription)
+                        self.modeError = error.localizedDescription
+                        if let previous {
+                            self.mode = previous.mode
+                            self.desiredMode = previous.mode
+                            self.defaults.set(previous.mode.rawValue, forKey: "processingMode")
+                            self.state = .running
+                        } else { self.state = .failed(error.localizedDescription) }
                     }
                 }
             }
@@ -417,7 +461,7 @@ final class SoftwareVolumeController: ObservableObject {
         isSignalPresent = false
     }
 
-    private func discard(_ old: AnyObject?) {
+    private func discard(_ old: (any VolumeProcessingEngine)?) {
         guard let old else { return }
         engineQueue.async { withExtendedLifetime(old) {} }
     }
@@ -431,7 +475,6 @@ final class SoftwareVolumeController: ObservableObject {
     /// system muted by the tap with nothing playing the sound back.
     func restartIfRunning() {
         guard state == .running, let uid = desiredUID else { return }
-        teardown()
         launch(uid: uid)
     }
 
@@ -441,7 +484,7 @@ final class SoftwareVolumeController: ObservableObject {
         if state == .permissionDenied, permission() == .authorized, let uid = desiredUID {
             launch(uid: uid)
         }
-        guard #available(macOS 14.2, *), let engine = engine as? SoftwareVolumeEngine else {
+        guard let engine else {
             if isSignalPresent { isSignalPresent = false }
             return
         }
@@ -466,9 +509,7 @@ final class SoftwareVolumeController: ObservableObject {
     }
 
     private func applyGain() {
-        if #available(macOS 14.2, *) {
-            (engine as? SoftwareVolumeEngine)?.setGain(effectiveGain)
-        }
+        engine?.setGain(effectiveGain)
     }
 }
 
@@ -679,6 +720,13 @@ final class SoundModel: ObservableObject {
     }
 
     private func syncEngine() {
+        if software.state == .running, software.runningMode == .virtualDevice, !VirtualAudioDevice.isSelected {
+            // Selecting a different output in macOS must release our routing,
+            // rather than repeatedly taking the default device back.
+            if let uid = software.runningOutputUID { software.setEnabled(false, forOutput: uid) }
+            software.stop()
+            return
+        }
         let wanted = managesEngine && route == .software ? audio.currentOutput?.uid : nil
         software.run(onOutput: wanted)
     }
