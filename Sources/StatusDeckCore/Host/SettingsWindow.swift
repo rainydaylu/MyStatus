@@ -22,6 +22,9 @@ struct SettingsRootView: View {
     var isPreview = false
     let openPanelPreview: () -> Void
 
+    @StateObject private var editor = PanelEditorWindow()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         NavigationSplitView {
             VStack(alignment: .leading, spacing: 8) {
@@ -33,7 +36,8 @@ struct SettingsRootView: View {
                             .deckFont(.caption2).foregroundStyle(.secondary)
                         Text(DeckL("你的桌面控制中心", "Your desktop, together")).deckFont(.caption).foregroundStyle(.secondary)
                     }
-                }.padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 8)
+                    Spacer(minLength: 0)
+                }.padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 8)
                 if isPreview {
                     Text(DeckL("界面预览 · 控制功能已停用", "UI preview · controls disabled"))
                         .deckFont(.caption).foregroundStyle(.orange)
@@ -44,7 +48,7 @@ struct SettingsRootView: View {
                         destination(DeckL("偏好设置", "Preferences"), symbol: "slider.horizontal.3", id: PluginSettingsSelection.general)
                     }
                     Section {
-                        ForEach(manager.orderedEntries.filter { !$0.isOnPluginShelf }) { entry in
+                        ForEach(manager.panelEntries) { entry in
                             row(entry, reorderable: true)
                         }
                         .onMove(perform: manager.movePanelEntries(from:to:))
@@ -53,7 +57,12 @@ struct SettingsRootView: View {
                             .deckFont(.caption, weight: .semibold)
                     }
                     Section {
-                        ForEach(manager.orderedEntries.filter(\.isOnPluginShelf)) { row($0) }
+                        ForEach(manager.orderedEntries.filter { !$0.isExternal && !$0.isPanelEntry }) { row($0) }
+                    } header: {
+                        Text(DeckL("菜单栏", "Menu bar")).deckFont(.caption, weight: .semibold)
+                    }
+                    Section {
+                        ForEach(manager.orderedEntries.filter(\.isExternal)) { row($0) }
                         destination(DeckL("插件更新", "Plugin updates"), symbol: "arrow.down.circle", id: PluginSettingsSelection.updates)
                     } header: {
                         Text(DeckL("插件", "Plugins"))
@@ -66,13 +75,57 @@ struct SettingsRootView: View {
             }
             .navigationSplitViewColumnWidth(min: 272, ideal: 292, max: 330)
         } detail: {
-            detail.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .frame(minWidth: 500)
-                .environment(\.defaultMinListRowHeight, 38)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
+            GeometryReader { proxy in
+                let sideBySide = (editor.transitionWidth ?? proxy.size.width) >= 500 + PanelEditorWindow.width
+                HStack(spacing: 0) {
+                    if !editor.isPresented || sideBySide {
+                        detail.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .environment(\.defaultMinListRowHeight, 38)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                    }
+                    if editor.isPresented {
+                        if sideBySide { Divider() }
+                        PanelLayoutEditor(manager: manager, selection: $selection, close: { editor.toggle(reduceMotion: reduceMotion) })
+                            .frame(maxWidth: sideBySide ? PanelEditorWindow.width - 1 : .infinity)
+                            .disabled(isPreview)
+                            .transition(reduceMotion || editor.transitionWidth != nil ? .identity :
+                                .move(edge: .trailing).combined(with: .opacity))
+                    }
+                }
+                .frame(width: editor.transitionWidth, alignment: .leading)
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
+                .clipped()
+                .onAppear { editor.detailWidth = proxy.size.width }
+                .onChange(of: proxy.size.width) { editor.detailWidth = $0 }
                 .background(Color(nsColor: .windowBackgroundColor))
+            }
         }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                let action = editor.isPresented
+                    ? DeckL("收起排序", "Close editor")
+                    : DeckL("展开排序，调整面板顺序和卡片宽度", "Arrange and resize cards")
+                Button {
+                    editor.toggle(reduceMotion: reduceMotion)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "rectangle.3.group")
+                            .font(.system(size: 13, weight: .medium))
+                        Text(DeckL("排序", "Arrange"))
+                        Image(systemName: editor.isPresented ? "chevron.left" : "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .fixedSize()
+                    .padding(.horizontal, 6)
+                    .contentShape(Rectangle())
+                }
+                .help(action)
+                .accessibilityLabel(action)
+                .accessibilityIdentifier("settings.layout")
+            }
+        }
+        .background(PanelEditorWindowReader(editor: editor))
         .frame(minWidth: SettingsWindowSize.minimum.width, idealWidth: SettingsWindowSize.initial.width, maxWidth: .infinity,
                minHeight: SettingsWindowSize.minimum.height, idealHeight: SettingsWindowSize.initial.height, maxHeight: .infinity)
     }
@@ -203,7 +256,7 @@ private struct PluginDetail: View {
                 let sectionID = entry.isExternal ? nil : entry.id.split(separator: ".").last.map(String.init)
                 Section(DeckL("显示", "Display")) {
                     if let sectionID, PanelTileLayout.flexibleSections.contains(sectionID) {
-                        SectionWidthSetting(id: sectionID)
+                        SectionWidthSetting(id: sectionID, manager: manager)
                     }
                     if let sectionID, let option = StatsPillOption(rawValue: sectionID) {
                         StatusReadoutToggle(manager: manager, option: option,
@@ -233,6 +286,9 @@ private struct PluginDetail: View {
                     .disabled(cannotEnable)
                 }
             }
+            if entry.isActive, let clipboard = entry.plugin as? ClipboardPlugin {
+                clipboard.settingsView
+            }
             if !entry.manifest.permissions.isEmpty {
                 Section(DeckL("权限")) {
                     ForEach(entry.manifest.permissions, id: \.self) { note in
@@ -243,7 +299,7 @@ private struct PluginDetail: View {
                     }
                 }
             }
-            if !lightControlsFirst, entry.isActive, let view = entry.plugin?.settingsView {
+            if !lightControlsFirst, entry.isActive, !(entry.plugin is ClipboardPlugin), let view = entry.plugin?.settingsView {
                 Section(DeckL("选项")) { view }
             }
         }
@@ -379,27 +435,18 @@ struct InterfaceSettings: View {
 
 private struct SectionWidthSetting: View {
     let id: String
-    @AppStorage private var fullWidth: Bool
-
-    init(id: String) {
-        self.id = id
-        _fullWidth = AppStorage(wrappedValue: PanelTileLayout.defaultFullWidth.contains(id), PanelTileLayout.fullWidthKey(id))
-    }
+    @ObservedObject var manager: PluginManager
 
     var body: some View {
-        Picker(DeckL("卡片宽度", "Card width"), selection: $fullWidth) {
+        Picker(DeckL("卡片宽度", "Card width"), selection: Binding(
+            get: { !manager.panelLayout.usesHalfWidth(id) },
+            set: { manager.setFullWidth($0, for: id) }
+        )) {
             Text(DeckL("半格", "Half")).tag(false)
             Text(DeckL("一格", "Full")).tag(true)
         }
         .pickerStyle(.segmented)
         .accessibilityIdentifier("settings.width.\(id)")
-        if id == "clipboard" && !fullWidth {
-            Text(DeckL("剪贴板可与「栏目」末尾未配对的半格卡片并排显示。",
-                       "Clipboard can share a row with an unpaired half-width card at the end of Sections."))
-                .deckFont(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
     }
 }
 
@@ -409,7 +456,6 @@ private struct GeneralSettings: View {
     @ObservedObject var appPreferences: AppPreferences
     @ObservedObject var authorization: SystemControlAuthorization
     let openPanelPreview: () -> Void
-    @AppStorage("panel.showUptime") private var showUptime = true
     @AppStorage("ui.pointerGlow") private var glow: Double = 0
     @AppStorage("ui.glassStrength") private var glassStrength = 0.20
     @AppStorage(PanelBackdropDepth.key) private var backgroundDepth = PanelBackdropDepth.defaultValue
@@ -430,7 +476,10 @@ private struct GeneralSettings: View {
             }
             Section(DeckL("通用")) {
                 DeckLoginItemSetting()
-                Toggle(DeckL("在主面板显示开机时间", "Show uptime on the main panel"), isOn: $showUptime)
+                Toggle(DeckL("在主面板显示开机时间", "Show uptime on the main panel"), isOn: Binding(
+                    get: { manager.entries.first { $0.id == UptimePlugin.id }?.isEnabled ?? false },
+                    set: { manager.setEnabled($0, id: UptimePlugin.id) }
+                ))
                 StatusReadoutToggle(manager: manager, option: .uptime,
                                     title: DeckL("在菜单栏显示开机时间", "Show uptime in the menu bar"))
                 Picker(DeckL("刷新间隔"), selection: $appPreferences.refreshInterval) {

@@ -146,7 +146,8 @@ final class PluginManager: ObservableObject {
             return false
         }
 
-        var isOnPluginShelf: Bool { isExternal || id == "com.statusdeck.clipboard" }
+        var isPanelEntry: Bool { !isExternal && manifest.category != .menuBar }
+        var sectionID: String { String(id.split(separator: ".").last ?? "") }
     }
 
     @Published private(set) var entries: [Entry] = []
@@ -158,9 +159,12 @@ final class PluginManager: ObservableObject {
     let pluginsDirectory: URL
     private let defaults: UserDefaults
     private weak var host: (any DeckHost)?
+    var onSamplingVisibilityChange: ((Bool) -> Void)?
+    private var panelVisible = false
+    private var editorVisible = false
 
     @Published private var panelOrder: [String]
-    private static let panelOrderKey = "pluginManager.panelOrder"
+    private static let panelOrderKey = "pluginManager.panelOrder.v2"
     private static let activatingKey = "pluginManager.activating"
     private static let initialFitKey = "panel.didChooseInitialModules"
 
@@ -168,7 +172,10 @@ final class PluginManager: ObservableObject {
         self.host = host
         self.pluginsDirectory = pluginsDirectory
         self.defaults = defaults
-        panelOrder = defaults.stringArray(forKey: Self.panelOrderKey) ?? []
+        // Legacy layouts pinned uptime above all sections and Clipboard below them.
+        var legacy = defaults.stringArray(forKey: "pluginManager.panelOrder") ?? []
+        legacy.removeAll { $0 == "com.statusdeck.clipboard" || $0 == UptimePlugin.id }
+        panelOrder = defaults.stringArray(forKey: Self.panelOrderKey) ?? ([UptimePlugin.id] + legacy)
         entries = builtIns.map { plugin in
             Entry(
                 manifest: plugin.manifest,
@@ -179,7 +186,9 @@ final class PluginManager: ObservableObject {
         }
     }
 
-    private func enabledKey(_ id: String) -> String { "plugin.enabled.\(id)" }
+    private func enabledKey(_ id: String) -> String {
+        id == UptimePlugin.id ? "panel.showUptime" : "plugin.enabled.\(id)"
+    }
     private func fingerprintKey(_ id: String) -> String { "plugin.approvedFingerprint.\(id)" }
 
     /// The settings sidebar and main panel share this order, including positions
@@ -187,13 +196,31 @@ final class PluginManager: ObservableObject {
     var orderedEntries: [Entry] {
         let positions = Dictionary(panelOrder.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
         return entries.sorted { lhs, rhs in
-            if lhs.isOnPluginShelf != rhs.isOnPluginShelf { return !lhs.isOnPluginShelf }
-            let left = lhs.isOnPluginShelf ? Int.max : positions[lhs.id] ?? Int.max
-            let right = rhs.isOnPluginShelf ? Int.max : positions[rhs.id] ?? Int.max
+            if lhs.isExternal != rhs.isExternal { return !lhs.isExternal }
+            if lhs.isPanelEntry != rhs.isPanelEntry { return lhs.isPanelEntry }
+            let left = lhs.isPanelEntry ? positions[lhs.id] ?? Int.max : Int.max
+            let right = rhs.isPanelEntry ? positions[rhs.id] ?? Int.max : Int.max
             if left != right { return left < right }
             if lhs.manifest.sortOrder != rhs.manifest.sortOrder { return lhs.manifest.sortOrder < rhs.manifest.sortOrder }
             return lhs.id < rhs.id
         }
+    }
+
+    var panelEntries: [Entry] { orderedEntries.filter(\.isPanelEntry) }
+
+    var panelLayout: PanelTileLayout { PanelTileLayout(defaults: defaults) }
+
+    func setFullWidth(_ full: Bool, for section: String) {
+        guard PanelTileLayout.flexibleSections.contains(section), panelLayout.usesHalfWidth(section) == full else { return }
+        defaults.set(full, forKey: PanelTileLayout.fullWidthKey(section))
+        contentVersion += 1
+    }
+
+    func movePanelEntry(_ id: String, onto target: String, after: Bool? = nil) {
+        let entries = panelEntries
+        guard id != target, let from = entries.firstIndex(where: { $0.id == id }),
+              let to = entries.firstIndex(where: { $0.id == target }) else { return }
+        movePanelEntries(from: [from], to: (after ?? (to > from)) ? to + 1 : to)
     }
 
     var activePlugins: [any DeckPlugin] {
@@ -201,7 +228,7 @@ final class PluginManager: ObservableObject {
     }
 
     func movePanelEntries(from offsets: IndexSet, to destination: Int) {
-        var ids = orderedEntries.filter { !$0.isOnPluginShelf }.map(\.id)
+        var ids = panelEntries.map(\.id)
         guard !offsets.isEmpty, offsets.allSatisfy(ids.indices.contains), (0...ids.count).contains(destination) else { return }
         ids.move(fromOffsets: offsets, toOffset: destination)
         panelOrder = ids
@@ -393,6 +420,9 @@ final class PluginManager: ObservableObject {
 
         entries[index].plugin?.activate(host: host)
         entries[index].isActive = true
+        if panelVisible || (editorVisible && entries[index].isPanelEntry) {
+            entries[index].plugin?.panelVisibilityChanged(true)
+        }
         defaults.removeObject(forKey: Self.activatingKey)
     }
 
@@ -442,7 +472,24 @@ final class PluginManager: ObservableObject {
         contentVersion += 1
     }
 
+    // The editor borrows the built-in meters only while visible. An ordinary
+    // panel can open and close alongside it without stopping those meters.
     func panelVisibilityChanged(_ isVisible: Bool) {
-        for plugin in activePlugins { plugin.panelVisibilityChanged(isVisible) }
+        guard isVisible != panelVisible else { return }
+        panelVisible = isVisible
+        if !editorVisible { onSamplingVisibilityChange?(isVisible) }
+        for entry in orderedEntries where entry.isActive && (!editorVisible || !entry.isPanelEntry) {
+            entry.plugin?.panelVisibilityChanged(isVisible)
+        }
+    }
+
+    func editorVisibilityChanged(_ isVisible: Bool) {
+        guard isVisible != editorVisible else { return }
+        editorVisible = isVisible
+        guard !panelVisible else { return }
+        onSamplingVisibilityChange?(isVisible)
+        for entry in panelEntries where entry.isActive {
+            entry.plugin?.panelVisibilityChanged(isVisible)
+        }
     }
 }

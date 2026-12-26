@@ -502,7 +502,7 @@ final class PanelHoverModel: ObservableObject {
     }
 }
 
-private struct RowFramesKey: PreferenceKey {
+struct RowFramesKey: PreferenceKey {
     static let defaultValue: [String: CGRect] = [:]
     static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
         value.merge(nextValue()) { $1 }
@@ -527,7 +527,6 @@ private struct PanelRoot: View {
     let manager: PluginManager
     @ObservedObject var state: PanelState
     @ObservedObject var hover: PanelHoverModel
-    let store: SystemStore
     let onOpenSettings: (String?) -> Void
     let onOpenDetail: (String) -> Void
     @Environment(\.colorScheme) private var colorScheme
@@ -538,7 +537,7 @@ private struct PanelRoot: View {
         let backdrop = layout.backdropFrame(contentHeight: shown)
         DeckThemeRoot {
             ZStack(alignment: .topLeading) {
-                PanelColumn(layout: layout, manager: manager, hover: hover, store: store,
+                PanelColumn(layout: layout, manager: manager, hover: hover,
                             onOpenSettings: onOpenSettings, onOpenDetail: onOpenDetail, height: $panelHeight)
                 if let active = hover.active {
                     let side = layout.drilldownPosition(beside: active.flyoutX)
@@ -613,7 +612,6 @@ private struct PanelColumn: View {
     let layout: PanelGeometry.Layout
     @ObservedObject var manager: PluginManager
     let hover: PanelHoverModel
-    let store: SystemStore
     let onOpenSettings: (String?) -> Void
     let onOpenDetail: (String) -> Void
     @Binding var height: CGFloat
@@ -622,7 +620,7 @@ private struct PanelColumn: View {
         let columnWidth = layout.tiles.width + PanelGeometry.margin * 2
         let shown = height == 0 ? 0 : min(height + PanelGeometry.footerShadowRoom, layout.canvas.height)
         ScrollView(.vertical, showsIndicators: false) {
-            PanelTileGrid(tiles: layout.tiles, sections: manager.activePlugins.flatMap(\.sections), store: store, hover: hover,
+            PanelTileGrid(tiles: layout.tiles, sections: manager.activePlugins.flatMap(\.sections), hover: hover,
                           onOpenSettings: { onOpenSettings(PluginSettingsSelection.general) }, onOpenDetail: onOpenDetail)
             .padding(.horizontal, PanelGeometry.margin)
             .padding(.vertical, PanelGeometry.verticalPadding)
@@ -688,12 +686,14 @@ struct PanelTileLayout: Equatable {
         // start with tighter corners and round out more slowly as they grow.
         let progress = interface.densityProgress
         if iconTile { return radius + (halfHeight / 2 - radius) * progress }
-        if id == "host.uptime" || id == "clipboard" { return 14 + 10 * progress * progress }
+        if id == "uptime" || id == "clipboard" { return 14 + 10 * progress * progress }
         return radius
     }
 
     private static let alwaysIconTiles: Set<String> = ["wifi", "bluetooth", "inputsource", "battery"]
-    static let defaultFullWidth: Set<String> = ["clipboard"]
+    static let defaultFullWidth: Set<String> = [
+        "uptime", "display", "sound", "mediakeys", "cpu", "memory", "disk", "network", "sensors", "clipboard"
+    ]
     static let flexibleSections = alwaysIconTiles.union(defaultFullWidth)
     static func fullWidthKey(_ id: String) -> String { "panel.fullWidth.\(id)" }
 
@@ -701,7 +701,7 @@ struct PanelTileLayout: Equatable {
         flexibleSections.contains(sectionID) && !fullWidth.contains(sectionID)
     }
     func usesHalfWidth(_ id: String) -> Bool { Self.isHalfWidth(id, fullWidth: fullWidth) }
-    // Clipboard retains its original single-line row when it spans both columns.
+    // Larger cards retain their original rows when they span both columns.
     func usesIconTile(_ id: String) -> Bool { Self.alwaysIconTiles.contains(id) || usesHalfWidth(id) }
 
     /// Budget for the tallest form of each built-in card before live data arrives.
@@ -744,34 +744,53 @@ struct PanelTileLayout: Equatable {
     }
 }
 
+/// The live panel and its editor use the same row views and measure their
+/// natural heights. Report geometry outside any transient drag offsets.
+struct PanelCardRows<Card: View>: View {
+    let tiles: PanelTileLayout
+    let sections: [DeckSection]
+    var dragging: String? = nil
+    @ViewBuilder let card: (DeckSection) -> Card
+
+    var body: some View {
+        VStack(spacing: tiles.spacing) {
+            ForEach(PanelTileLayout.rows(sections, fullWidth: tiles.fullWidth), id: \.first?.id) { row in
+                HStack(alignment: .top, spacing: tiles.spacing) {
+                    ForEach(row) { section in
+                        card(section)
+                            .background(GeometryReader { proxy in
+                                Color.clear.preference(key: RowFramesKey.self, value: [
+                                    section.id: proxy.frame(in: .named(PanelGeometry.coordinateSpace))
+                                ])
+                            })
+                            .zIndex(section.id == dragging ? 1 : 0)
+                    }
+                    if row.count == 1, let first = row.first, tiles.usesHalfWidth(first.id) {
+                        Spacer(minLength: 0)
+                    }
+                }
+                .zIndex(row.contains(where: { $0.id == dragging }) ? 1 : 0)
+            }
+        }
+        .frame(width: tiles.width)
+    }
+}
+
 struct PanelTileGrid: View {
     @Environment(\.deckInterface) private var interface
     let tiles: PanelTileLayout
     let sections: [DeckSection]
-    let store: SystemStore
     let hover: PanelHoverModel
     let onOpenSettings: () -> Void
     let onOpenDetail: (String) -> Void
-    @AppStorage("panel.showUptime") private var showUptime = true
     @Namespace private var selection
     @Environment(\.deckTheme) private var theme
 
     var body: some View {
         VStack(spacing: tiles.spacing) {
-            if showUptime {
-                let section = DeckSection(id: "host.uptime", title: DeckL("电脑开启时间")) {
-                    PanelUptimeRow(store: store)
-                }
-                PanelRow(section: section, tiles: tiles, hover: hover, selection: selection, onOpenDetail: {})
-            }
-            ForEach(PanelTileLayout.rows(sections, fullWidth: tiles.fullWidth), id: \.first?.id) { row in
-                HStack(alignment: .top, spacing: tiles.spacing) {
-                    ForEach(row) { section in
-                        PanelRow(section: section, tiles: tiles, hover: hover, selection: selection) { onOpenDetail(section.id) }
-                    }
-                    if row.count == 1, let first = row.first, tiles.usesHalfWidth(first.id) {
-                        Spacer(minLength: 0)
-                    }
+            if !sections.isEmpty {
+                PanelCardRows(tiles: tiles, sections: sections) { section in
+                    PanelRow(section: section, tiles: tiles, hover: hover, selection: selection) { onOpenDetail(section.id) }
                 }
             }
             if sections.isEmpty {
@@ -878,14 +897,6 @@ struct PanelSplitTile: View {
     }
 }
 
-private struct PanelUptimeRow: View {
-    @ObservedObject var store: SystemStore
-
-    var body: some View {
-        DeckTitleRow(DeckL("电脑开启时间"), value: Format.duration(store.snapshot.uptime))
-    }
-}
-
 private struct PanelFooter: View {
     let onOpenSettings: () -> Void
     @Environment(\.deckTheme) private var theme
@@ -925,11 +936,12 @@ extension EnvironmentValues {
     }
 }
 
-private struct PanelRow: View {
+struct PanelRow: View {
     let section: DeckSection
     let tiles: PanelTileLayout
     @ObservedObject var hover: PanelHoverModel
     let selection: Namespace.ID
+    var editorSelected: Bool? = nil
     let onOpenDetail: () -> Void
     @Environment(\.deckTheme) private var theme
 
@@ -937,15 +949,17 @@ private struct PanelRow: View {
         let halfWidth = tiles.usesHalfWidth(section.id)
         let iconTile = tiles.usesIconTile(section.id)
         let split = section.id == "wifi" || section.id == "battery"
+            || (halfWidth && ["display", "sound", "mediakeys"].contains(section.id))
         // Read-only rows have one click target across their full scaled bounds.
         // Rows containing sliders, switches or third-party controls keep their own gestures.
-        let readOnly = ["cpu", "memory", "disk", "network", "sensors", "clipboard"].contains(section.id)
+        let readOnly = ["uptime", "cpu", "memory", "disk", "network", "sensors", "clipboard"].contains(section.id)
         let wholeRowButton = section.detail != nil && (readOnly || (iconTile && !split))
         let radius = tiles.cornerRadius(for: section.id)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         Group {
             if split {
                 section.row
+                    .padding(.horizontal, ["sound", "display"].contains(section.id) ? tiles.horizontalInset : 0)
                     .frame(width: halfWidth ? tiles.halfWidth : tiles.width, height: tiles.halfHeight)
             } else if wholeRowButton {
                 Button(action: onOpenDetail) {
@@ -965,6 +979,7 @@ private struct PanelRow: View {
         }
             .environment(\.isHalfWidthPanelTile, halfWidth)
             .environment(\.openPanelDetail, section.detail == nil ? nil : onOpenDetail)
+            .modifier(EditorRowTransition(editorSelected: editorSelected, half: halfWidth, tiles: tiles))
             .frame(maxWidth: halfWidth ? tiles.halfWidth : .infinity, alignment: .leading)
             .contentShape(shape)
             .onTapGesture {
@@ -984,12 +999,6 @@ private struct PanelRow: View {
                     }
                 }
             }
-            .background(GeometryReader { proxy in
-                Color.clear.preference(
-                    key: RowFramesKey.self,
-                    value: [section.id: proxy.frame(in: .named(PanelGeometry.coordinateSpace))]
-                )
-            })
     }
 }
 
@@ -1124,7 +1133,7 @@ final class PanelController {
         let buttonWindow = button?.window
         let screen = buttonWindow?.screen ?? NSScreen.main
         let visible = screen?.visibleFrame ?? .zero
-        let tiles = PanelTileLayout(defaults: .standard)
+        let tiles = manager.panelLayout
         let width = tiles.interface.points(tiles.width)
         let anchor = buttonWindow?.frame ?? NSRect(x: visible.maxX - width, y: visible.maxY, width: width, height: 0)
         let layout = PanelGeometry.layout(anchor: anchor, visible: visible, tiles: tiles)
@@ -1136,7 +1145,6 @@ final class PanelController {
             manager: manager,
             state: state,
             hover: hover,
-            store: store,
             onOpenSettings: onOpenSettings,
             onOpenDetail: { [weak self] id in
                 self?.openDetailFromClick(id)

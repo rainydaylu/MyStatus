@@ -9,6 +9,7 @@ import StatusDeckKit
 final class StatusBarController {
     private let manager: PluginManager
     private let panel: PanelController
+    private let updates: AppUpdateController?
     private let openSettings: () -> Void
     private var items: [String: ManagedItem] = [:]
     private var shortcuts: [String: DeckMenuBarItem] = [:]
@@ -46,7 +47,8 @@ final class StatusBarController {
         }
     }
 
-    init(manager: PluginManager, panel: PanelController, openSettings: @escaping () -> Void) {
+    init(manager: PluginManager, panel: PanelController, updates: AppUpdateController? = nil, openSettings: @escaping () -> Void) {
+        self.updates = updates
         self.manager = manager
         self.panel = panel
         self.openSettings = openSettings
@@ -205,6 +207,7 @@ final class StatusBarController {
         let settings = NSMenuItem(title: DeckL("插件与设置…"), action: #selector(settingsChosen), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
+        if let updates { menu.addItem(updates.menuItem()) }
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: DeckL("退出 MyStatus"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         let statusItem = items.values.first { $0.statusItem.button === button }?.statusItem ?? fallback

@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <em>v1.4.8 · Apple silicon Macs (M1 or newer) · macOS 13 or later</em>
+  <em>v1.5.0 · Apple silicon Macs (M1 or newer) · macOS 13 or later</em>
   <br>
   <a href="README.zh-CN.md">简体中文</a>
 </p>
@@ -47,6 +47,8 @@ Start with **Memory**, **Displays**, or **Sound**. The main panel shows the read
 
 > **First launch.** If macOS shows a developer verification message, see [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445). This release has not been notarized by Apple.
 
+Right-click the MyStatus menu bar icon and choose **Check for Updates…** to check for a new release. While running, MyStatus also checks once every 24 hours. **Not Now** skips automatic reminders for that version. You can still check manually.
+
 ## Understand your Mac’s activity
 
 <p align="center">
@@ -59,7 +61,8 @@ Start with **Memory**, **Displays**, or **Sound**. The main panel shows the read
 | --- | --- |
 | **CPU** | The bars show recent activity. Blue is work done by your apps and pink is work done by the system. The small rings show individual cores. Hover over the card for CPU and GPU details. |
 | **Memory** | The two rings show memory pressure and memory use. If your Mac feels slow, start with pressure. It shows how hard macOS is working to make room for your apps. The detail view breaks down app, wired, and compressed memory and shows swap use. |
-| **Disk** | See how much space is available and how quickly the disk is reading or writing. Hover over the card to check individual volumes, per-process disk activity where available, and read/write history. |
+| **Uptime** | See how long your Mac has been running. Open the card for the date and time of the last startup. |
+| **Disk** | See available space on your startup disk and one connected external disk, even at half width. Hover over the card to check individual volumes, per-process disk activity where available, and read/write history. |
 | **Network** | See your current upload and download rates and their recent history. The detail pane shows traffic totals since launch, the active interfaces, and network activity by process where available. |
 | **Sensors and battery** | Check temperatures, fan speeds, charge, and battery health when your Mac reports them. Hover over a fan or sensor reading for its history. Fan controls separate live RPM, control mode, and target speed, with compact controls in the main-panel details and larger controls in Settings. Slider changes apply automatically after release. Firmware target readback is confirmed over a short interval before a failed write is rolled back; the reset control appears as soon as a slider interaction begins. The compact flyout uses one icon-free line for each fan name, mode, and RPM. Return to Auto replaces the automatic status after a manual adjustment and stays hidden in automatic mode; Settings uses a larger button when needed. Battery runtime or charging time is displayed as a prominent text row in the charge card, with no added background. Battery details show cycle count, a compact power-flow diagram in the second card, and a bottom list of the top five apps by estimated battery percent per hour. App rates use a one-minute CPU/GPU/Neural Engine energy average, including helpers. Cached results open immediately, with an update time and a total estimated 1h drain in the header. While hidden, one one-minute measurement is taken every five minutes; battery details update every minute while open. Display and other shared hardware power are listed separately; individual fan watts are unavailable. Existing battery readings are saved locally about every minute. Once a day, sufficient unplugged discharge data from the previous seven days updates one proportional calibration factor; otherwise the previous factor is kept. Settings → Battery offers Simple (global proportional calibration) or Precise (automatic per-app factors), with an on/off switch, collection progress, and fit details. Per-app calibration uses a bounded linear fit with a separate shared-load baseline, rejects highly correlated app workloads, and requires improved held-out prediction error before updating factors. Unfitted apps use 1. Turning calibration off pauses recording and fitting, keeps history, and restores the base estimate. |
 
@@ -96,6 +99,8 @@ Press <kbd>Shift</kbd> + <kbd>Command</kbd> + <kbd>V</kbd> to open clipboard his
 
 Clipboard history is stored locally in a user-only folder without encryption. You can pause recording, clear history, or exclude specific apps. Items marked as confidential or temporary by their source app are skipped.
 
+In **Clipboard sidebar**, choose how many recent items to keep (100, 500, 1,000, 2,000, 3,000 or 5,000) and set a time limit separately. **Storage** shows space used by the database and attachments. Refresh the measurement or open the folder in Finder. **Manual cleanup** previews how many items were last copied or used before the selected cutoff. Pinned items are exempt from these limits and cleanups. Original files stay where they are.
+
 ## Make the panel yours
 
 Use **Edit Controls** to turn cards on or off and drag sections into the order you want. Open **Preferences → Interface** to adjust two independent sliders, then select **Preview panel** to see the result.
@@ -103,7 +108,9 @@ Use **Edit Controls** to turn cards on or off and drag sections into the order y
 - **Spacing** ranges from 50% to 100%. Lower values bring the cards closer together and adjust their corners and shadows. At 100%, the panel keeps its original layout.
 - **Window size** ranges from 50% to 125%. It scales the panel, details, clipboard windows and volume and brightness overlays, including text and icons. The settings window stays the same size.
 
-Select Wi-Fi, Bluetooth, Input source, Battery or Clipboard sidebar and set **Card width** to **Half** or **Full**. Adjacent half-width cards share a row. Clipboard defaults to full width. To pair it with Battery, set both cards to Half and move Battery to the end of Sections so it is the last unpaired card.
+Click **Arrange ›** at the top right of Settings to open the live preview. Drag a card to move it. The sidebar follows the new order. To resize a card, select it and drag its lower-right handle left for half width or right for full width. The preview animates as you drag and saves the width when you release. Click **Arrange ‹** to close it.
+
+You can also choose **Half** or **Full** under **Card width** in a section’s settings. Two adjacent half-width cards share a row.
 
 Use **Show in menu bar** in each section or **Menu bar readings** to choose live readings independently of the main panel. Network speed is on by default. CPU and memory can be enabled separately. The clipboard shortcut opens your history directly.
 

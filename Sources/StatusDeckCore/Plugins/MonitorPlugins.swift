@@ -46,6 +46,67 @@ private struct ProcessBlock: View {
     }
 }
 
+// MARK: - Uptime
+
+final class UptimePlugin: BuiltInPlugin {
+    static let id = "com.statusdeck.uptime"
+
+    init(services: SharedServices) {
+        super.init(manifest: PluginManifest(
+            id: Self.id, name: "电脑开启时间",
+            summary: DeckL("查看本次开机的时间和已运行时长。", "View when this Mac started and how long it has been running."),
+            symbol: "clock", category: .monitor, sortOrder: 10
+        ), services: services)
+    }
+
+    override func didActivate() {
+        services.store.sampler.setInterest(owner: manifest.id, whilePanelVisible: [.system])
+    }
+
+    override func willDeactivate() {
+        services.store.sampler.removeInterest(owner: manifest.id)
+    }
+
+    override var sections: [DeckSection] {
+        let store = services.store
+        return [DeckSection(id: "uptime", title: DeckL("电脑开启时间")) {
+            UptimeRow(store: store)
+        } detail: {
+            DeckCard { UptimeDetails() }
+        }]
+    }
+
+    override var settingsView: AnyView? { AnyView(UptimeDetails()) }
+}
+
+private struct UptimeDetails: View {
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            let uptime = SystemControl.uptime(now: context.date)
+            VStack(alignment: .leading, spacing: 8) {
+                DeckInfoRow(DeckL("上次开机", "Started"), uptime > 0
+                            ? context.date.addingTimeInterval(-uptime).formatted(.dateTime.year().month().day().hour().minute()
+                                .locale(DeckLanguage.current.locale)) : "—")
+                DeckInfoRow(DeckL("已运行", "Uptime"), Format.duration(uptime))
+            }
+        }
+    }
+}
+
+private struct UptimeRow: View {
+    @ObservedObject var store: SystemStore
+    @Environment(\.isHalfWidthPanelTile) private var half
+
+    var body: some View {
+        let duration = Format.duration(store.snapshot.uptime)
+        if half {
+            PanelTileLabel(title: DeckL("电脑开启时间"), value: duration, symbol: "clock")
+        } else {
+            DeckTitleRow(DeckL("电脑开启时间"), value: duration)
+        }
+    }
+}
+
 // MARK: - CPU and GPU
 
 final class CPUPlugin: BuiltInPlugin {
@@ -134,6 +195,7 @@ private struct CoreLegends: View {
 }
 
 private struct CPURow: View {
+    @Environment(\.isHalfWidthPanelTile) private var half
     @Environment(\.deckInterface) private var interface
     @ObservedObject var store: SystemStore
     @Environment(\.deckTheme) private var theme
@@ -141,17 +203,21 @@ private struct CPURow: View {
     var body: some View {
         let snapshot = store.snapshot
         let cpu = snapshot.cpu
-        VStack(alignment: .leading, spacing: interface.spacing(7, minimum: 4)) {
-            DeckTitleRow("CPU", value: frequencyAndTemperature(snapshot.soc.cpuFrequencyMHz, snapshot.sensors.average(.cpu)))
-            DeckBarGraph(lower: store.history.cpuUser, upper: store.history.cpuSystem, capacity: History.capacity)
-                .frame(height: interface.spacing(56, minimum: 38))
-            HStack(spacing: 18) {
-                DeckLegendDot(DeckL("用户"), Format.percent(cpu.user), color: theme.accent)
-                DeckLegendDot(DeckL("系统"), Format.percent(cpu.system), color: theme.magenta)
+        if half {
+            PanelTileLabel(title: "CPU", value: Format.percent(cpu.total), symbol: "cpu")
+        } else {
+            VStack(alignment: .leading, spacing: interface.spacing(7, minimum: 4)) {
+                DeckTitleRow("CPU", value: frequencyAndTemperature(snapshot.soc.cpuFrequencyMHz, snapshot.sensors.average(.cpu)))
+                DeckBarGraph(lower: store.history.cpuUser, upper: store.history.cpuSystem, capacity: History.capacity)
+                    .frame(height: interface.spacing(56, minimum: 38))
+                HStack(spacing: 18) {
+                    DeckLegendDot(DeckL("用户"), Format.percent(cpu.user), color: theme.accent)
+                    DeckLegendDot(DeckL("系统"), Format.percent(cpu.system), color: theme.magenta)
+                }
+                CoreRings(cores: cpu.cores)
+                    .padding(.top, 3)
+                CoreLegends(cpu: cpu)
             }
-            CoreRings(cores: cpu.cores)
-                .padding(.top, 3)
-            CoreLegends(cpu: cpu)
         }
     }
 }
@@ -301,10 +367,15 @@ private struct MemoryRings: View {
 }
 
 private struct MemoryRow: View {
+    @Environment(\.isHalfWidthPanelTile) private var half
     @ObservedObject var store: SystemStore
 
     var body: some View {
-        MemoryRings(memory: store.snapshot.memory)
+        if half {
+            PanelTileLabel(title: DeckL("内存"), value: Format.percent(store.snapshot.memory.usedFraction), symbol: "memorychip")
+        } else {
+            MemoryRings(memory: store.snapshot.memory)
+        }
     }
 }
 
@@ -353,6 +424,8 @@ private struct MemoryDetail: View {
 // MARK: - Disk
 
 final class DiskPlugin: BuiltInPlugin {
+    private var volumeObservers: [NSObjectProtocol] = []
+
     init(services: SharedServices) {
         super.init(manifest: PluginManifest(
             id: "com.statusdeck.disk",
@@ -365,10 +438,20 @@ final class DiskPlugin: BuiltInPlugin {
     }
 
     override func didActivate() {
-        services.store.sampler.setInterest(owner: manifest.id, always: [.disk])
+        let sampler = services.store.sampler
+        sampler.setInterest(owner: manifest.id, always: [.disk])
+        let center = NSWorkspace.shared.notificationCenter
+        let changes = [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification, NSWorkspace.didRenameVolumeNotification]
+        volumeObservers = changes.map { name in
+            center.addObserver(forName: name, object: nil, queue: nil) { [weak sampler] _ in
+                sampler?.refreshVolumes()
+            }
+        }
     }
 
     override func willDeactivate() {
+        for observer in volumeObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        volumeObservers.removeAll()
         services.store.sampler.removeInterest(owner: manifest.id)
     }
 
@@ -413,26 +496,99 @@ private struct VolumeLine: View {
 
 private struct DiskRow: View {
     @ObservedObject var store: SystemStore
+
+    var body: some View { DiskTileContent(disk: store.snapshot.disk) }
+}
+
+struct DiskTileContent: View {
+    let disk: DiskStats
+    @Environment(\.isHalfWidthPanelTile) private var halfWidth
     @Environment(\.deckTheme) private var theme
 
     var body: some View {
-        let disk = store.snapshot.disk
+        let volumes = disk.panelVolumes
+        if halfWidth, volumes.count == 2 {
+            VStack(spacing: 4) {
+                ForEach(volumes) { volume in
+                    HStack(spacing: 4) {
+                        DeckRing(value: volume.usedFraction, color: color(volume), lineWidth: 2.5) { EmptyView() }
+                            .frame(width: 15, height: 15)
+                        Text(volume.isRoot ? DeckL("系统盘", "System") : volume.name)
+                            .deckFont(size: 11.5, weight: .medium)
+                            .foregroundStyle(theme.primary)
+                            .lineLimit(1).minimumScaleFactor(0.85)
+                        Spacer(minLength: 0)
+                        Text(Format.bytes(volume.available))
+                            .deckFont(size: 11).monospacedDigit().foregroundStyle(theme.secondary)
+                            .fixedSize()
+                    }
+                    .help(description(volume))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(description(volume))
+                }
+            }
+        } else if halfWidth || volumes.count == 2 {
+            HStack(spacing: 6) {
+                if volumes.isEmpty { PanelTileLabel(title: DeckL("磁盘"), value: "—", symbol: "internaldrive") }
+                ForEach(volumes) { volume in
+                    if volume.id != volumes.first?.id {
+                        Rectangle().fill(theme.track).frame(width: 1, height: 26)
+                    }
+                    compactVolume(volume)
+                }
+                if !halfWidth { activityLights }
+            }
+        } else {
+            originalRow
+        }
+    }
+
+    private func color(_ volume: VolumeStats) -> Color {
+        volume.isExternal ? .teal : theme.accent
+    }
+
+    private func description(_ volume: VolumeStats) -> String {
+        [volume.name, DeckLF("%@可用", "%@ available", Format.bytes(volume.available)),
+         DeckLF("已用 %@", "%@ used", Format.percent(volume.usedFraction))].joined(separator: " · ")
+    }
+
+    private func compactVolume(_ volume: VolumeStats) -> some View {
+        HStack(spacing: 7) {
+            DeckRing(value: volume.usedFraction, color: color(volume), lineWidth: 3) {
+                Text("\(Int((volume.usedFraction * 100).rounded()))")
+                    .deckFont(size: 10.5, weight: .semibold).monospacedDigit().foregroundStyle(theme.primary)
+            }
+            .frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(volume.name).deckFont(size: 12, weight: .semibold).foregroundStyle(theme.primary)
+                Text(DeckLF("%@可用", "%@ available", Format.bytes(volume.available)))
+                    .deckFont(size: 11.5).monospacedDigit().foregroundStyle(theme.secondary)
+            }
+            .lineLimit(1).minimumScaleFactor(0.83)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .help(description(volume))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(description(volume))
+    }
+
+    private var originalRow: some View {
         HStack(spacing: 6) {
-            if let root = disk.root {
+            if let root = disk.root ?? disk.external {
                 VolumeLine(volume: root)
             } else {
                 DeckTitle(DeckL("磁盘"))
                 Spacer()
             }
-            // Lights up while something is being read or written.
-            VStack(spacing: 10) {
-                Circle()
-                    .fill(disk.readBytesPerSecond > 1000 ? theme.magenta : theme.track)
-                    .frame(width: 9, height: 9)
-                Circle()
-                    .fill(disk.writeBytesPerSecond > 1000 ? theme.accent : theme.track)
-                    .frame(width: 9, height: 9)
-            }
+            activityLights
+        }
+    }
+
+    // I/O rates are system-wide, so never attach them to an individual drive.
+    private var activityLights: some View {
+        VStack(spacing: 10) {
+            Circle().fill(disk.readBytesPerSecond > 1000 ? theme.magenta : theme.track).frame(width: 9, height: 9)
+            Circle().fill(disk.writeBytesPerSecond > 1000 ? theme.accent : theme.track).frame(width: 9, height: 9)
         }
     }
 }
@@ -545,11 +701,18 @@ private struct NetworkGraph: View {
 }
 
 private struct NetworkRow: View {
+    @Environment(\.isHalfWidthPanelTile) private var half
     @Environment(\.deckInterface) private var interface
-    let store: SystemStore
+    @ObservedObject var store: SystemStore
 
     var body: some View {
-        NetworkGraph(store: store, height: interface.spacing(46, minimum: 32))
+        if half {
+            let network = store.snapshot.network
+            PanelTileLabel(title: "↓ \(Format.speed(network.downloadBytesPerSecond))",
+                           value: "↑ \(Format.speed(network.uploadBytesPerSecond))", symbol: "network")
+        } else {
+            NetworkGraph(store: store, height: interface.spacing(46, minimum: 32))
+        }
     }
 }
 
@@ -692,6 +855,7 @@ private struct SensorRing: View {
 }
 
 private struct SensorsRow: View {
+    @Environment(\.isHalfWidthPanelTile) private var half
     @Environment(\.deckInterface) private var interface
     @ObservedObject var store: SystemStore
 
@@ -699,36 +863,40 @@ private struct SensorsRow: View {
         let snapshot = store.snapshot
         let sensors = snapshot.sensors
         let busiestFan = sensors.fans.max { $0.rpm < $1.rpm }
-        VStack(alignment: .leading, spacing: interface.spacing(8, minimum: 4)) {
-            VStack(alignment: .leading, spacing: interface.spacing(3, minimum: 1)) {
-                DeckTitle(DeckL("传感器"))
-                ForEach(sensors.fans) { fan in
-                    DeckInfoRow(fan.name, fan.isOff ? DeckL("关") : "\(Int(fan.rpm)) rpm")
+        if half {
+            PanelTileLabel(title: DeckL("传感器"), value: "CPU " + Format.degrees(sensors.average(.cpu)), symbol: "thermometer.medium")
+        } else {
+            VStack(alignment: .leading, spacing: interface.spacing(8, minimum: 4)) {
+                VStack(alignment: .leading, spacing: interface.spacing(3, minimum: 1)) {
+                    DeckTitle(DeckL("传感器"))
+                    ForEach(sensors.fans) { fan in
+                        DeckInfoRow(fan.name, fan.isOff ? DeckL("关") : "\(Int(fan.rpm)) rpm")
+                    }
+                    if let volts = snapshot.battery.volts {
+                        DeckInfoRow(DeckL("电池"), String(format: "%.1f V", volts))
+                    }
+                    DeckInfoRow(DeckL("显卡"), Format.gigahertz(snapshot.soc.gpuFrequencyMHz))
                 }
-                if let volts = snapshot.battery.volts {
-                    DeckInfoRow(DeckL("电池"), String(format: "%.1f V", volts))
+                HStack(spacing: 0) {
+                    SensorRing(
+                        title: "CPU",
+                        value: Format.degrees(sensors.average(.cpu)),
+                        caption: snapshot.soc.cpuFrequencyMHz.map { String(format: "%.1fGHz", $0 / 1000) },
+                        fraction: (sensors.average(.cpu) ?? 0) / 100
+                    )
+                    SensorRing(
+                        title: "GPU",
+                        value: Format.degrees(sensors.average(.gpu)),
+                        caption: snapshot.soc.gpuFrequencyMHz.map { String(format: "%.1fGHz", $0 / 1000) },
+                        fraction: (sensors.average(.gpu) ?? 0) / 100
+                    )
+                    SensorRing(
+                        title: DeckL("风扇"),
+                        value: busiestFan.map { $0.isOff ? DeckL("关") : "\(Int($0.rpm))" } ?? "--",
+                        caption: nil,
+                        fraction: busiestFan?.fraction ?? 0
+                    )
                 }
-                DeckInfoRow(DeckL("显卡"), Format.gigahertz(snapshot.soc.gpuFrequencyMHz))
-            }
-            HStack(spacing: 0) {
-                SensorRing(
-                    title: "CPU",
-                    value: Format.degrees(sensors.average(.cpu)),
-                    caption: snapshot.soc.cpuFrequencyMHz.map { String(format: "%.1fGHz", $0 / 1000) },
-                    fraction: (sensors.average(.cpu) ?? 0) / 100
-                )
-                SensorRing(
-                    title: "GPU",
-                    value: Format.degrees(sensors.average(.gpu)),
-                    caption: snapshot.soc.gpuFrequencyMHz.map { String(format: "%.1fGHz", $0 / 1000) },
-                    fraction: (sensors.average(.gpu) ?? 0) / 100
-                )
-                SensorRing(
-                    title: DeckL("风扇"),
-                    value: busiestFan.map { $0.isOff ? DeckL("关") : "\(Int($0.rpm))" } ?? "--",
-                    caption: nil,
-                    fraction: busiestFan?.fraction ?? 0
-                )
             }
         }
     }

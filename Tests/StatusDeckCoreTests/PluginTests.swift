@@ -187,6 +187,67 @@ private func writePlugin(in directory: URL, name: String = "Sample", id: String 
         #expect(next.activePlugins.map(\.manifest.id) == ["memory", "sound", "clipboard", "new"])
     }
 
+    @Test func uptimeRespectsOldSwitchAndMovesTogetherWithClipboardAndDisk() {
+        let defaults = isolatedDefaults()
+        let folder = temporaryFolder()
+        let plugins = ["disk", "clipboard", "uptime", "wifi"].map { FakePlugin(id: "com.statusdeck." + $0) }
+        defaults.set(false, forKey: "panel.showUptime")
+        defaults.set(["com.statusdeck.disk", "com.statusdeck.wifi"], forKey: "pluginManager.panelOrder")
+        let manager = PluginManager(host: host, builtIns: plugins, pluginsDirectory: folder, defaults: defaults)
+        manager.start()
+        #expect(manager.panelEntries.map(\.sectionID) == ["uptime", "disk", "wifi", "clipboard"])
+        #expect(manager.activePlugins.count == 3)
+        manager.setEnabled(true, id: UptimePlugin.id)
+        #expect(defaults.bool(forKey: "panel.showUptime"))
+        manager.setFullWidth(false, for: "uptime")
+        manager.setFullWidth(false, for: "disk")
+        manager.movePanelEntry("com.statusdeck.clipboard", onto: UptimePlugin.id)
+        manager.movePanelEntry(UptimePlugin.id, onto: "com.statusdeck.disk")
+        manager.stop()
+        let restarted = PluginManager(host: host, builtIns: plugins, pluginsDirectory: folder, defaults: defaults)
+        restarted.start()
+        #expect(restarted.panelEntries.map(\.sectionID) == ["clipboard", "disk", "uptime", "wifi"])
+        #expect(restarted.activePlugins.map(\.manifest.id) == restarted.panelEntries.map(\.id))
+        #expect(restarted.panelLayout.usesHalfWidth("uptime"))
+        #expect(restarted.panelLayout.usesHalfWidth("disk"))
+        #expect(!restarted.panelLayout.usesHalfWidth("clipboard"))
+        restarted.movePanelEntry("com.statusdeck.wifi", onto: "com.statusdeck.disk", after: true)
+        #expect(restarted.panelEntries.map(\.sectionID) == ["clipboard", "disk", "wifi", "uptime"])
+        restarted.stop()
+    }
+
+    @Test func editorAndPanelShareOneSamplingLifetime() {
+        let manager = PluginManager(host: host, builtIns: [], pluginsDirectory: temporaryFolder(), defaults: isolatedDefaults())
+        var changes: [Bool] = []
+        manager.onSamplingVisibilityChange = { changes.append($0) }
+        manager.editorVisibilityChanged(true)
+        manager.panelVisibilityChanged(true)
+        manager.panelVisibilityChanged(false)
+        #expect(changes == [true])
+        manager.editorVisibilityChanged(false)
+        manager.panelVisibilityChanged(true)
+        manager.editorVisibilityChanged(true)
+        manager.editorVisibilityChanged(false)
+        manager.panelVisibilityChanged(false)
+        #expect(changes == [true, false, true, false])
+    }
+
+    @Test func editorTargetsTheRealVariableHeightRowsAndSnapsDragDistances() {
+        let frames = ["cpu": CGRect(x: 0, y: 0, width: 300, height: 200),
+                      "disk": CGRect(x: 0, y: 212, width: 144, height: 65),
+                      "uptime": CGRect(x: 156, y: 212, width: 144, height: 65),
+                      "clipboard": CGRect(x: 0, y: 289, width: 144, height: 65)]
+        #expect(PanelEditorGrid.target(at: CGPoint(x: 245, y: 195), frames: frames) == "cpu")
+        #expect(PanelEditorGrid.target(at: CGPoint(x: 35, y: 217), frames: frames) == "disk")
+        #expect(PanelEditorGrid.target(at: CGPoint(x: 245, y: 270), frames: frames) == "uptime")
+        #expect(PanelEditorGrid.target(at: CGPoint(x: 245, y: 315), frames: frames) == "clipboard")
+        #expect(PanelEditorGrid.target(at: .zero, frames: [:]) == nil)
+        #expect(PanelEditorGrid.resized(full: true, translation: -3))
+        #expect(!PanelEditorGrid.resized(full: true, translation: -25))
+        #expect(PanelEditorGrid.resized(full: false, translation: 25))
+        #expect(!PanelEditorGrid.resized(full: false, translation: 4))
+    }
+
     @Test func pluginShelfStaysAfterMovableSectionsWithLegacyOrder() {
         let defaults = isolatedDefaults()
         let directory = temporaryFolder()

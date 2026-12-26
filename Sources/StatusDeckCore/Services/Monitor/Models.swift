@@ -106,9 +106,10 @@ struct VolumeStats: Identifiable, Equatable, Sendable {
     let total: UInt64
     let available: UInt64
     let isRoot: Bool
+    var isExternal = false
 
     var usedFraction: Double {
-        total == 0 ? 0 : min(1, 1 - Double(available) / Double(total))
+        total == 0 ? 0 : 1 - Double(min(available, total)) / Double(total)
     }
 }
 
@@ -119,7 +120,9 @@ struct DiskStats: Equatable, Sendable {
     var totalReadBytes: UInt64 = 0
     var totalWrittenBytes: UInt64 = 0
 
-    var root: VolumeStats? { volumes.first(where: \.isRoot) ?? volumes.first }
+    var root: VolumeStats? { volumes.first(where: \.isRoot) }
+    var external: VolumeStats? { volumes.first { $0.isExternal && !$0.isRoot } }
+    var panelVolumes: [VolumeStats] { [root, external].compactMap { $0 } }
 }
 
 struct InterfaceStats: Identifiable, Equatable, Sendable {

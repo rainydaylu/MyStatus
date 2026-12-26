@@ -37,6 +37,7 @@ enum BuiltInPlugins {
     @MainActor
     static func all(services: SharedServices) -> [any DeckPlugin] {
         [
+            UptimePlugin(services: services),
             SoundPlugin(services: services),
             DisplayPlugin(services: services),
             ClipboardPlugin(services: services),

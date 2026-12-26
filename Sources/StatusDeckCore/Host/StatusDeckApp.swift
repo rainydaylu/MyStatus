@@ -138,6 +138,7 @@ final class HostController: DeckHost {
     private(set) var manager: PluginManager!
     private(set) var panel: PanelController!
     private var statusBar: StatusBarController?
+    private var appUpdates: AppUpdateController?
     private let hud = HUDController()
     private let hotKeys = HotKeyCenter()
     private var settingsWindow: SettingsWindowController?
@@ -163,16 +164,16 @@ final class HostController: DeckHost {
             state: state,
             onOpenSettings: { [weak self] selection in self?.openSettings(pluginID: selection) },
             onVisibilityChange: { [weak self] visible in
-                self?.services.store.setPanelVisible(visible)
                 self?.manager.panelVisibilityChanged(visible)
             }
         )
+        manager.onSamplingVisibilityChange = { [weak self] visible in
+            self?.services.store.setPanelVisible(visible)
+        }
         appPreferences.onIntervalChange = { [weak self] interval in
             self?.services.store.sampler.setInterval(interval)
         }
         services.store.sampler.setInterval(appPreferences.refreshInterval)
-        // The uptime in the panel's header, whichever plugins are on.
-        services.store.sampler.setInterest(owner: "host.panel", whilePanelVisible: [.system])
         appearanceCancellable = state.$appearance.sink { [weak self] appearance in
             MainActor.assumeIsolated {
                 FloatingPanel.sharedAppearance = appearance.nsAppearance
@@ -183,7 +184,11 @@ final class HostController: DeckHost {
 
     func start() {
         if !isDryRun { DeckLoginItemController.shared.applyDefaultIfNeeded() }
-        statusBar = StatusBarController(manager: manager, panel: panel) { [weak self] in
+        if !isDryRun {
+            appUpdates = AppUpdateController()
+            appUpdates?.start()
+        }
+        statusBar = StatusBarController(manager: manager, panel: panel, updates: appUpdates) { [weak self] in
             self?.openSettings(pluginID: nil)
         }
         if !isDryRun, let screen = NSScreen.main {
@@ -194,6 +199,7 @@ final class HostController: DeckHost {
     }
 
     func stop() {
+        appUpdates?.stop()
         manager.stop()
         services.store.sampler.flushBatteryRecords()
     }
@@ -241,7 +247,7 @@ final class HostController: DeckHost {
             window.titlebarAppearsTransparent = true
             window.isOpaque = false
             window.backgroundColor = .clear
-            window.toolbarStyle = .unified
+            window.toolbarStyle = .unifiedCompact
             window.isReleasedWhenClosed = false
             window.appearance = state.appearance.nsAppearance
             window.center()
@@ -438,7 +444,7 @@ final class SnapshotRenderer {
                                         history: transfer, floor: 128_000, expanded: false)
                 .padding(12).frame(width: DeckTheme.flyoutWidth + 24), scheme: scheme, name: "\(label)-disk-bars-sample")
             let rows = PanelTileGrid(tiles: PanelTileLayout(defaults: .standard), sections: sections,
-                                     store: host.services.store, hover: PanelHoverModel(),
+                                     hover: PanelHoverModel(),
                                      onOpenSettings: {}, onOpenDetail: { _ in })
             render(rows.padding(12), scheme: scheme, name: "\(label)-panel")
             for section in sections {

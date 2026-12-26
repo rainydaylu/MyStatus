@@ -5,16 +5,20 @@ import SQLite3
 /// files beside it. It only ever lives on this Mac. The folder is private to the
 /// user and left out of backups, because a clipboard history is full of things
 /// nobody meant to keep. All access goes through one serial queue.
-final class ClipboardStore {
+/// The SQLite handle is private. After init, every operation on it runs on
+/// queue, including reads from the shelf and writes from clipboard capture.
+final class ClipboardStore: @unchecked Sendable {
     /// Larger flavors go to their own file, which keeps the database quick to read.
     private static let inlineLimit = 256 * 1024
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     private let queue = DispatchQueue(label: "statusdeck.clipboard.store", qos: .utility)
+    let directory: URL
     private let blobDirectory: URL
     private var database: OpaquePointer?
 
     init(directory: URL) throws {
+        self.directory = directory
         let manager = FileManager.default
         blobDirectory = directory.appendingPathComponent("blobs", isDirectory: true)
         try manager.createDirectory(at: blobDirectory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -99,7 +103,7 @@ final class ClipboardStore {
                      .text(payload.text), .text(payload.preview), .int(Int64(payload.byteCount)), .blob(payload.thumbnail), .int(existing)]
                   ) else { throw StoreError.sql("Cannot update clipboard record") }
                   try execute("COMMIT")
-                  for name in oldFiles { try? FileManager.default.removeItem(at: blobDirectory.appendingPathComponent(name)) }
+                  removeBlobFiles(oldFiles)
                   return (existing, false)
                 } catch {
                   try? execute("ROLLBACK")
@@ -166,41 +170,168 @@ final class ClipboardStore {
     }
 
     func delete(_ id: Int64) {
-        queue.sync { deleteRows(where: "id=?", [.int(id)]) }
+        queue.sync { _ = try? deleteRows(where: "id=?", [.int(id)]) }
     }
 
     func deleteAll(keepingPinned: Bool) {
-        queue.sync { deleteRows(where: keepingPinned ? "pinned=0" : "1=1", []) }
-    }
-
-    /// Applies the retention settings. Pinned entries are exempt from both limits.
-    func purge(maximumItems: Int, maximumAge: TimeInterval?, now: Date = Date()) {
         queue.sync {
-            if let maximumAge {
-                deleteRows(where: "pinned=0 AND created_at<?", [.double(now.timeIntervalSince1970 - maximumAge)])
-            }
-            deleteRows(
-                where: "pinned=0 AND id NOT IN (SELECT id FROM items WHERE pinned=0 ORDER BY created_at DESC LIMIT ?)",
-                [.int(Int64(maximumItems))]
-            )
+            let deleted = try? deleteRows(where: keepingPinned ? "pinned=0" : "1=1", [])
+            if (deleted ?? 0) > 0 { reclaimSpace() }
         }
     }
 
-    private func deleteRows(where condition: String, _ values: [Value]) {
-        // Blob files first: the rows are what says which files there are.
-        let selection = "SELECT file FROM reps WHERE file IS NOT NULL AND item_id IN (SELECT id FROM items WHERE \(condition))"
-        if let statement = prepare(selection) {
+    /// Copied or restored entries move to the top, so created_at is the last use.
+    /// Freeze the cutoff when the confirmation appears, not when it is accepted.
+    struct Cleanup {
+        let days: Int
+        let cutoff: Date
+        fileprivate let ids: Set<Int64>
+        var count: Int { ids.count }
+    }
+
+    private static let expired = "pinned=0 AND created_at<?"
+
+    func cleanupPreview(days: Int, now: Date = Date()) throws -> Cleanup {
+        try queue.sync {
+            guard days > 0 else { throw StoreError.sql("Invalid cleanup interval") }
+            let cutoff = now.addingTimeInterval(-Double(days) * 86400)
+            return try Cleanup(days: days, cutoff: cutoff,
+                               ids: matchingIDs(where: Self.expired, [.double(cutoff.timeIntervalSince1970)]))
+        }
+    }
+
+    private func matchingIDs(where condition: String, _ values: [Value]) throws -> Set<Int64> {
+        guard let statement = prepare("SELECT id FROM items WHERE \(condition)") else {
+            throw StoreError.sql("Cannot inspect clipboard history")
+        }
+        defer { sqlite3_finalize(statement) }
+        bind(statement, values)
+        var result = Set<Int64>()
+        var step = sqlite3_step(statement)
+        while step == SQLITE_ROW {
+            result.insert(sqlite3_column_int64(statement, 0))
+            step = sqlite3_step(statement)
+        }
+        guard step == SQLITE_DONE else { throw StoreError.sql("Cannot read clipboard records") }
+        return result
+    }
+
+    func clean(_ preview: Cleanup) throws -> Int {
+        try queue.sync {
+            guard preview.days > 0, preview.count > 0 else { return 0 }
+            let removed = try deleteRows(where: Self.expired, [.double(preview.cutoff.timeIntervalSince1970)],
+                                         confirmedIDs: preview.ids)
+            if removed > 0 { reclaimSpace() }
+            return removed
+        }
+    }
+
+    /// Pinned entries are exempt from both automatic limits.
+    @discardableResult
+    func purge(maximumItems: Int, maximumAge: TimeInterval?, now: Date = Date()) -> Int {
+        queue.sync {
+            var removed = 0
+            if let maximumAge {
+                removed += (try? deleteRows(where: Self.expired, [.double(now.timeIntervalSince1970 - maximumAge)])) ?? 0
+            }
+            // The id tie-breaker makes all three deletes select the same items,
+            // including when a group of entries was imported at the same time.
+            removed += (try? deleteRows(
+                where: "id IN (SELECT id FROM items WHERE pinned=0 ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)",
+                [.int(Int64(maximumItems))]
+            )) ?? 0
+            return removed
+        }
+    }
+
+    private func deleteRows(where condition: String, _ values: [Value], confirmedIDs: Set<Int64>? = nil) throws -> Int {
+        let ids = "SELECT id FROM items WHERE \(condition)"
+        // Avoid writing a transaction on every copy when there is nothing to trim.
+        guard let check = prepare("\(ids) LIMIT 1") else { throw StoreError.sql("Cannot select clipboard records") }
+        bind(check, values)
+        let status = sqlite3_step(check)
+        sqlite3_finalize(check)
+        if status == SQLITE_DONE { return 0 }
+        guard status == SQLITE_ROW else { throw StoreError.sql("Cannot read clipboard records") }
+        var files: [String] = []
+        try execute("BEGIN IMMEDIATE")
+        do {
+            // A newly unpinned row must not replace an item used since preview,
+            // even when the number of eligible items stayed the same.
+            if let confirmedIDs, try !matchingIDs(where: condition, values).isSubset(of: confirmedIDs) {
+                throw StoreError.sql("Clipboard selection changed")
+            }
+            guard let statement = prepare("SELECT file FROM reps WHERE file IS NOT NULL AND item_id IN (\(ids))") else {
+                throw StoreError.sql("Cannot select clipboard attachments")
+            }
             bind(statement, values)
-            while sqlite3_step(statement) == SQLITE_ROW {
-                if let name = sqlite3_column_text(statement, 0) {
-                    try? FileManager.default.removeItem(at: blobDirectory.appendingPathComponent(String(cString: name)))
-                }
+            var step = sqlite3_step(statement)
+            while step == SQLITE_ROW {
+                if let file = text(statement, 0) { files.append(file) }
+                step = sqlite3_step(statement)
             }
             sqlite3_finalize(statement)
+            guard step == SQLITE_DONE,
+                  write("DELETE FROM reps WHERE item_id IN (\(ids))", values),
+                  write("DELETE FROM item_tags WHERE item_id IN (\(ids))", values),
+                  write("DELETE FROM items WHERE \(condition)", values) else {
+                throw StoreError.sql("Cannot remove clipboard records")
+            }
+            let deleted = Int(sqlite3_changes(database))
+            try execute("COMMIT")
+            // A rollback must leave the original attachments readable.
+            removeBlobFiles(files)
+            return deleted
+        } catch {
+            try? execute("ROLLBACK")
+            throw error
         }
-        update("DELETE FROM reps WHERE item_id IN (SELECT id FROM items WHERE \(condition))", values)
-        update("DELETE FROM item_tags WHERE item_id IN (SELECT id FROM items WHERE \(condition))", values)
-        update("DELETE FROM items WHERE \(condition)", values)
+    }
+
+    private func removeBlobFiles(_ files: [String]) {
+        for name in files where UUID(uuidString: name) != nil {
+            try? FileManager.default.removeItem(at: blobDirectory.appendingPathComponent(name))
+        }
+    }
+
+    /// Compact only after a manual cleanup. Ordinary copies reuse free pages.
+    private func reclaimSpace() {
+        if let statement = prepare("PRAGMA freelist_count") {
+            let hasFreePages = sqlite3_step(statement) == SQLITE_ROW && sqlite3_column_int64(statement, 0) > 0
+            sqlite3_finalize(statement)
+            if hasFreePages { try? execute("VACUUM") }
+        }
+        try? execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    }
+
+    struct DiskUsage: Equatable {
+        let database: UInt64
+        let attachments: UInt64
+        var total: UInt64 { database + attachments }
+    }
+
+    /// Count only files owned by this store. A clipboard file URL points at the
+    /// user's original file, which is neither included in the size nor removed.
+    static func diskUsage(in directory: URL) throws -> DiskUsage {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .totalFileAllocatedSizeKey,
+                                      .fileAllocatedSizeKey, .fileSizeKey]
+        func bytes(_ files: [URL]) throws -> UInt64 {
+            var total: UInt64 = 0
+            for file in files {
+                do {
+                    let info = try file.resourceValues(forKeys: Set(keys))
+                    guard info.isRegularFile == true, info.isSymbolicLink != true else { continue }
+                    total += UInt64(max(0, info.totalFileAllocatedSize ?? info.fileAllocatedSize ?? info.fileSize ?? 0))
+                } catch CocoaError.fileReadNoSuchFile { continue } // A concurrent capture replaced this file.
+            }
+            return total
+        }
+        let files = FileManager.default
+        let names = ["history.sqlite", "history.sqlite-wal", "history.sqlite-shm", "history.sqlite-journal"]
+        let db = try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys)
+            .filter { names.contains($0.lastPathComponent) }
+        let blobs = try files.contentsOfDirectory(at: directory.appendingPathComponent("blobs"), includingPropertiesForKeys: keys)
+        return try DiskUsage(database: bytes(db), attachments: bytes(blobs))
     }
 
     // MARK: - Reading
@@ -241,7 +372,7 @@ final class ClipboardStore {
                 SELECT id, kind, text, preview, source_bundle, source_name, created_at, pinned, bytes, thumbnail,
                        (SELECT group_concat(tag_id) FROM item_tags WHERE item_id=items.id),
                        EXISTS(SELECT 1 FROM reps WHERE item_id=items.id AND type='public.rtf')
-                FROM items \(whereClause) ORDER BY pinned DESC, created_at DESC LIMIT ?
+                FROM items \(whereClause) ORDER BY pinned DESC, created_at DESC, id DESC LIMIT ?
                 """
             values.append(.int(Int64(limit)))
             guard let statement = prepare(sql) else { return [] }
@@ -347,11 +478,15 @@ final class ClipboardStore {
         }
     }
 
-    func totalBytes() -> Int {
+    func summary() -> (total: Int, unpinned: Int, bytes: Int) {
         queue.sync {
-            guard let statement = prepare("SELECT COALESCE(SUM(bytes),0) FROM items") else { return 0 }
+            guard let statement = prepare("SELECT COUNT(*), COUNT(CASE WHEN pinned=0 THEN 1 END), COALESCE(SUM(bytes),0) FROM items") else {
+                return (0, 0, 0)
+            }
             defer { sqlite3_finalize(statement) }
-            return sqlite3_step(statement) == SQLITE_ROW ? Int(sqlite3_column_int64(statement, 0)) : 0
+            guard sqlite3_step(statement) == SQLITE_ROW else { return (0, 0, 0) }
+            return (Int(sqlite3_column_int64(statement, 0)), Int(sqlite3_column_int64(statement, 1)),
+                    Int(sqlite3_column_int64(statement, 2)))
         }
     }
 

@@ -273,6 +273,12 @@ struct ClipboardShelf: View {
                             }
                             .id(item.id)
                     }
+                    if model.hasMoreItems {
+                        Button(DeckL("加载更早的记录", "Load older items")) { model.loadMore() }
+                            .buttonStyle(.link)
+                            .padding(.vertical, 10)
+                            .accessibilityIdentifier("clipboard.loadMore")
+                    }
                 }
                 .padding(.horizontal, 8).padding(.bottom, 5)
             }

@@ -68,12 +68,13 @@ private func outputSymbol(for device: AudioOutputDevice?) -> String {
 }
 
 private struct SoundRow: View {
+    @Environment(\.isHalfWidthPanelTile) private var half
     @ObservedObject var model: SoundModel
     @Environment(\.deckTheme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            PanelLevelTitle(title: DeckL("声音"), value: model.audio.currentOutput?.name ?? DeckL("没有输出设备"))
+            if !half { PanelLevelTitle(title: DeckL("声音"), value: model.audio.currentOutput?.name ?? DeckL("没有输出设备")) }
             if let volume = model.volume {
                 PanelLevelControl(
                     title: DeckL("声音"), minimumSymbol: model.isMuted ? "speaker.slash.fill" : "speaker.fill",
@@ -83,12 +84,14 @@ private struct SoundRow: View {
                     onMinimumTap: { model.toggleMute() },
                     onChange: { model.setVolume($0) }
                 )
+            } else if half {
+                PanelTileLabel(title: DeckL("声音"), value: model.audio.currentOutput?.name ?? DeckL("没有输出设备"), symbol: "speaker.slash")
             } else {
                 Text(DeckL("这个设备不能调节音量（需要 macOS 14.2 或更高版本）"))
                     .deckFont(size: 11)
                     .foregroundStyle(theme.secondary)
             }
-            SoftwareVolumeStatus(model: model)
+            if !half { SoftwareVolumeStatus(model: model) }
         }
     }
 }
@@ -116,6 +119,7 @@ private struct PanelLevelTitle: View {
 }
 
 private struct PanelLevelControl: View {
+    @Environment(\.isHalfWidthPanelTile) private var half
     let title: String
     let minimumSymbol: String
     let maximumSymbol: String
@@ -138,7 +142,7 @@ private struct PanelLevelControl: View {
             }
             DeckRailSlider(value: value, isDimmed: isDimmed, onChange: onChange)
                 .accessibilityLabel(title)
-            endpoint(maximumSymbol).accessibilityHidden(true)
+            if !half { endpoint(maximumSymbol).accessibilityHidden(true) }
             if let openPanelDetail {
                 Button(action: openPanelDetail) {
                     Image(systemName: detailSymbol)
@@ -467,11 +471,14 @@ private struct DisplayBrightnessSettings: View {
 }
 
 private struct DisplayRow: View {
+    @Environment(\.isHalfWidthPanelTile) private var half
     @ObservedObject var displays: DisplayController
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            PanelLevelTitle(title: DeckL("显示器"), value: displays.displays.count == 1 ? displays.displays.first?.name : DeckLF("%ld 台", "%ld displays", displays.displays.count))
+            if !half || displays.displays.isEmpty {
+                PanelLevelTitle(title: DeckL("显示器"), value: displays.displays.count == 1 ? displays.displays.first?.name : DeckLF("%ld 台", "%ld displays", displays.displays.count))
+            }
             // With several monitors the master moves them together, keeping their offsets.
             if let first = displays.displays.first {
                 PanelLevelControl(title: DeckL("亮度", "Brightness"), minimumSymbol: "sun.min", maximumSymbol: "sun.max.fill",
@@ -680,18 +687,26 @@ final class MediaKeysPlugin: BuiltInPlugin {
 }
 
 private struct MediaKeysNotice: View {
+    @Environment(\.isHalfWidthPanelTile) private var half
     @Environment(\.deckTheme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            DeckTitle(DeckL("键盘按键"))
-            Text(DeckL("要用 F1、F2 和 F10–F12 控制显示器，请在“辅助功能”里打开 MyStatus。打开后马上生效。"))
-                .deckFont(size: 12)
-                .foregroundStyle(theme.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                DeckTextButton(DeckL("打开系统设置"), role: .prominent) { SystemSettings.open(.accessibility) }
+        if half {
+            Button { SystemSettings.open(.accessibility) } label: {
+                PanelTileLabel(title: DeckL("键盘按键"), value: DeckL("打开系统设置"), symbol: "keyboard", isActive: false)
+            }
+            .buttonStyle(.plain)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                DeckTitle(DeckL("键盘按键"))
+                Text(DeckL("要用 F1、F2 和 F10–F12 控制显示器，请在“辅助功能”里打开 MyStatus。打开后马上生效。"))
+                    .deckFont(size: 12)
+                    .foregroundStyle(theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    DeckTextButton(DeckL("打开系统设置"), role: .prominent) { SystemSettings.open(.accessibility) }
+                }
             }
         }
     }

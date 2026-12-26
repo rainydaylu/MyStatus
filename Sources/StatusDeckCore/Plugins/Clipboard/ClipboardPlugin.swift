@@ -11,15 +11,20 @@ final class ClipboardModel: ObservableObject {
     @Published private(set) var items: [ClipboardItem] = []
     @Published private(set) var totalCount = 0
     @Published private(set) var totalBytes = 0
+    @Published private(set) var unpinnedCount = 0
+    @Published private(set) var hasMoreItems = false
+    private static let pageSize = 200
+    private var fetchLimit = ClipboardModel.pageSize
+    var storageDirectory: URL? { store?.directory }
     @Published private(set) var access: ClipboardAccess = .allowed
     @Published private(set) var isDryRun = false
     var rendersStaticSnapshot: Bool { isDryRun && CommandLine.arguments.contains("--snapshot") }
-    @Published var query = "" { didSet { reload() } }
-    @Published var filter: ClipFilter = .all { didSet { reload() } }
+    @Published var query = "" { didSet { reloadFromStart() } }
+    @Published var filter: ClipFilter = .all { didSet { reloadFromStart() } }
     @Published private(set) var sources: [ClipboardSource] = []
     @Published private(set) var tags: [ClipboardTag] = []
-    @Published var selectedTagID: Int64? { didSet { reload() } }
-    @Published var sourceFilter: String? { didSet { reload() } }
+    @Published var selectedTagID: Int64? { didSet { reloadFromStart() } }
+    @Published var sourceFilter: String? { didSet { reloadFromStart() } }
     @Published var selectedID: Int64? { didSet { onPreviewChanged?() } }
     @Published private(set) var keyboardSelectionCounter = 0
     @Published var isPreviewExpanded = false { didSet { onPreviewChanged?() } }
@@ -32,7 +37,7 @@ final class ClipboardModel: ObservableObject {
     @Published var maximumItems: Int { didSet { defaults.set(maximumItems, forKey: "maximumItems"); pushOptions() } }
     @Published var blockedApps: [String] { didSet { defaults.set(blockedApps, forKey: "blockedApps"); pushOptions() } }
 
-    private let defaults = PluginDefaults(pluginID: "com.statusdeck.clipboard")
+    private let defaults: PluginDefaults
     private var store: ClipboardStore?
     private var capture: ClipboardCapture?
     private var isCopying = false
@@ -41,10 +46,13 @@ final class ClipboardModel: ObservableObject {
     /// Called after an entry has been put back on the clipboard.
     var onCopied: (() -> Void)?
 
-    init() {
+    init(preferences: UserDefaults = .standard) {
+        let defaults = PluginDefaults(pluginID: "com.statusdeck.clipboard", store: preferences)
+        self.defaults = defaults
         isPaused = defaults.bool("paused", default: false)
         retentionDays = defaults.int("retentionDays", default: 30)
-        maximumItems = defaults.int("maximumItems", default: 1000)
+        let saved = defaults.int("maximumItems", default: 1000)
+        maximumItems = saved > 0 ? saved : 1000
         blockedApps = defaults.strings("blockedApps") ?? ClipboardPrivacy.defaultBlockedApps
     }
 
@@ -81,6 +89,11 @@ final class ClipboardModel: ObservableObject {
         isCopying = false
         store = nil
         items = []
+        fetchLimit = Self.pageSize
+        hasMoreItems = false
+        totalCount = 0
+        unpinnedCount = 0
+        totalBytes = 0
     }
 
     func refreshAccess() {
@@ -100,28 +113,43 @@ final class ClipboardModel: ObservableObject {
         ))
     }
 
+    private func reloadFromStart() {
+        fetchLimit = Self.pageSize
+        reload()
+    }
+
+    // Keep thumbnails out of memory until the user actually browses older entries.
+    func loadMore() {
+        guard hasMoreItems else { return }
+        hasMoreItems = false
+        fetchLimit += Self.pageSize
+        reload()
+    }
+
     func reload() {
         guard let store else { return }
         let query = query
         let filter = filter
         let source = sourceFilter
         let tagID = selectedTagID
+        let limit = fetchLimit
         ioQueue.async { [weak self] in
-            let items = store.fetch(query: query, filter: filter, source: source, tagID: tagID)
+            let items = store.fetch(query: query, filter: filter, source: source, tagID: tagID, limit: limit + 1)
             let sources = store.sources()
             let tags = store.tags()
-            let count = store.count()
-            let bytes = store.totalBytes()
+            let stats = store.summary()
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard let self, self.store === store, self.query == query,
+                    guard let self, self.store === store, self.fetchLimit == limit, self.query == query,
                           self.filter == filter, self.sourceFilter == source, self.selectedTagID == tagID else { return }
-                    self.items = items
+                    self.items = Array(items.prefix(limit))
+                    self.hasMoreItems = items.count > limit
                     self.sources = sources
                     self.tags = tags
-                    self.totalCount = count
-                    self.totalBytes = bytes
-                    if self.selectedID == nil || !items.contains(where: { $0.id == self.selectedID }) {
+                    self.totalCount = stats.total
+                    self.unpinnedCount = stats.unpinned
+                    self.totalBytes = stats.bytes
+                    if self.selectedID == nil || !self.items.contains(where: { $0.id == self.selectedID }) {
                         self.selectedID = items.first?.id
                     }
                     self.onPreviewChanged?()
@@ -289,6 +317,24 @@ final class ClipboardModel: ObservableObject {
         }
     }
 
+    func previewCleanup(days: Int) async throws -> ClipboardStore.Cleanup {
+        guard let store else { throw CocoaError(.fileReadNoSuchFile) }
+        let result = try await withCheckedThrowingContinuation { continuation in
+            ioQueue.async { continuation.resume(with: Result { try store.cleanupPreview(days: days) }) }
+        }
+        guard self.store === store else { throw CancellationError() }
+        return result
+    }
+
+    func clean(_ preview: ClipboardStore.Cleanup) async throws -> Int {
+        guard let store else { throw CocoaError(.fileReadNoSuchFile) }
+        let removed = try await withCheckedThrowingContinuation { continuation in
+            ioQueue.async { continuation.resume(with: Result { try store.clean(preview) }) }
+        }
+        if self.store === store { reload() }
+        return removed
+    }
+
     func clearHistory(keepingPinned: Bool) {
         guard let store else { return }
         ioQueue.async { [weak self] in
@@ -304,6 +350,7 @@ final class ClipboardModel: ObservableObject {
     func moveSelection(by offset: Int) {
         guard !items.isEmpty else { return }
         let current = items.firstIndex { $0.id == selectedID } ?? 0
+        if offset > 0, current + offset >= items.count - 1 { loadMore() }
         selectedID = items[max(0, min(items.count - 1, current + offset))].id
         keyboardSelectionCounter += 1
     }

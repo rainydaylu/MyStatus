@@ -1,4 +1,5 @@
 import Darwin
+import DiskArbitration
 import Foundation
 import IOKit
 import IOKit.ps
@@ -259,11 +260,27 @@ final class MemoryReader {
 
 final class DiskReader {
     private var previous: (read: UInt64, write: UInt64, at: Date)?
+    private lazy var diskSession = DASessionCreate(nil)
+
+    // A fixed USB SSD can report neither removable nor ejectable. Conversely,
+    // a mounted disk image can report that it is local and non-internal.
+    static func isExternal(isRoot: Bool, isLocal: Bool?, isInternal: Bool?, transport: String?) -> Bool {
+        guard !isRoot, isLocal == true, isInternal == false else { return false }
+        let virtual = ["disk image", "diskimage", "virtual interface", "file"]
+        return !virtual.contains(transport?.lowercased() ?? "")
+    }
+
+    private func transport(at url: URL) -> String? {
+        guard let diskSession, let disk = DADiskCreateFromVolumePath(nil, diskSession, url as CFURL),
+              let info = DADiskCopyDescription(disk) as? [String: Any] else { return nil }
+        return info[kDADiskDescriptionDeviceProtocolKey as String] as? String
+    }
 
     func volumes() -> [VolumeStats] {
         let keys: [URLResourceKey] = [
             .volumeNameKey, .volumeLocalizedNameKey, .volumeTotalCapacityKey,
-            .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey, .volumeIsBrowsableKey
+            .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey, .volumeIsBrowsableKey,
+            .volumeIsInternalKey, .volumeIsLocalKey
         ]
         let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
         return urls.compactMap { url -> VolumeStats? in
@@ -273,15 +290,23 @@ final class DiskReader {
             }
             let important = values.volumeAvailableCapacityForImportantUsage.map { UInt64(max(0, $0)) }
             let available = important ?? UInt64(max(0, values.volumeAvailableCapacity ?? 0))
+            let root = url.path == "/"
+            let transport = values.volumeIsLocal == true && values.volumeIsInternal == false ? self.transport(at: url) : nil
             return VolumeStats(
                 path: url.path,
                 name: values.volumeLocalizedName ?? values.volumeName ?? url.lastPathComponent,
                 total: UInt64(total),
                 available: available,
-                isRoot: url.path == "/"
+                isRoot: root,
+                isExternal: Self.isExternal(isRoot: root, isLocal: values.volumeIsLocal,
+                                            isInternal: values.volumeIsInternal, transport: transport)
             )
         }
-        .sorted { $0.isRoot && !$1.isRoot }
+        .sorted {
+            if $0.isRoot != $1.isRoot { return $0.isRoot }
+            if $0.isExternal != $1.isExternal { return $0.isExternal }
+            return $0.path.localizedStandardCompare($1.path) == .orderedAscending
+        }
     }
 
     func activity(now: Date = Date()) -> (read: Double, write: Double, totalRead: UInt64, totalWrite: UInt64) {

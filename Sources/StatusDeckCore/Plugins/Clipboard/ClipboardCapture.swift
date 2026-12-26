@@ -81,7 +81,9 @@ final class ClipboardCapture {
     func setOptions(_ newOptions: Options) {
         queue.async { [self] in
             options = newOptions
-            store.purge(maximumItems: newOptions.maximumItems, maximumAge: newOptions.maximumAge)
+            if store.purge(maximumItems: newOptions.maximumItems, maximumAge: newOptions.maximumAge) > 0 {
+                onChange?()
+            }
         }
     }
 

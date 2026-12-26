@@ -35,7 +35,7 @@ struct InterfaceTests {
                 for id in ["wifi", "bluetooth", "inputsource", "battery"] {
                     #expect(tiles.cornerRadius(for: id) == 32.5)
                 }
-                for id in ["host.uptime", "clipboard", "cpu", "display"] {
+                for id in ["uptime", "clipboard", "cpu", "display"] {
                     #expect(tiles.cornerRadius(for: id) == 24)
                 }
             }
@@ -56,7 +56,7 @@ struct InterfaceTests {
         for id in ["cpu", "display", "wifi", "battery", "bluetooth", "inputsource"] {
             #expect(tiles.cornerRadius(for: id) == 20)
         }
-        for id in ["host.uptime", "clipboard"] {
+        for id in ["uptime", "clipboard"] {
             #expect(tiles.cornerRadius(for: id) == 14)
         }
         let middle = PanelTileLayout(DeckInterface(densityPercent: 75))
@@ -76,14 +76,14 @@ struct InterfaceTests {
             #expect(abs(icon.buttonInset + icon.hitWidth + icon.buttonGap - (icon.inset + icon.diameter + icon.labelGap)) < 0.001)
             #expect(tiles.halfHeight - icon.diameter >= 14)
             #expect(tiles.cornerRadius(for: "wifi") <= tiles.halfHeight / 2)
-            for id in ["host.uptime", "wifi", "battery", "cpu"] {
+            for id in ["uptime", "wifi", "battery", "cpu"] {
                 let radius = tiles.cornerRadius(for: id)
                 #expect(radius > last[id, default: 0])
                 last[id] = radius
             }
             if density == 50 {
                 #expect(tiles.cornerRadius(for: "wifi") == tiles.cornerRadius(for: "cpu"))
-                #expect(tiles.cornerRadius(for: "host.uptime") < tiles.cornerRadius(for: "cpu"))
+                #expect(tiles.cornerRadius(for: "uptime") < tiles.cornerRadius(for: "cpu"))
             }
         }
     }
@@ -240,7 +240,7 @@ struct InterfaceTests {
             let full = PanelTileLayout(defaults: store)
             #expect(!full.usesHalfWidth("clipboard"))
             #expect(!full.usesIconTile("clipboard"))
-            #expect(full.cornerRadius(for: "clipboard") == full.cornerRadius(for: "host.uptime"))
+            #expect(full.cornerRadius(for: "clipboard") == full.cornerRadius(for: "uptime"))
             #expect(PanelTileLayout.rows(sections, fullWidth: full.fullWidth).count == 2)
         }
     }
@@ -250,7 +250,7 @@ struct InterfaceTests {
         let suite = "Widths.\(UUID().uuidString)"
         let store = try #require(UserDefaults(suiteName: suite))
         defer { store.removePersistentDomain(forName: suite) }
-        let ids = ["wifi","bluetooth","inputsource","battery","clipboard","cpu"]
+        let ids = ["wifi","bluetooth","inputsource","battery","disk","clipboard","uptime","custom"]
         let sections = ids.map { DeckSection(id: $0, title: $0) { EmptyView() } }
         for mask in 0..<(1 << (ids.count - 1)) {
             for (i, id) in ids.dropLast().enumerated() {
@@ -266,7 +266,7 @@ struct InterfaceTests {
             for (i,id) in ids.dropLast().enumerated() {
                 #expect(layout.usesHalfWidth(id) == ((mask & (1 << i)) == 0))
             }
-            #expect(!layout.usesHalfWidth("cpu"))
+            #expect(!layout.usesHalfWidth("custom"))
         }
     }
 }

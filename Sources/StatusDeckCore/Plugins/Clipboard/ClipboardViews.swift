@@ -318,64 +318,38 @@ struct ClipboardSettings: View {
     var onOpenBrowser: () -> Void = {}
     let onHotKeyChange: (DeckHotKey) -> Void
 
-    @State private var isConfirmingClear = false
-
     var body: some View {
-        Button(DeckL("打开剪贴板", "Open clipboard"), action: onOpenBrowser)
-        Toggle(DeckL("暂停记录"), isOn: $model.isPaused)
-        HStack {
-            Text(DeckL("打开历史的快捷键"))
-            Spacer()
-            HotKeyRecorder(hotKey: hotKey.hotKey, onChange: onHotKeyChange)
-        }
-        if hotKey.failed {
-            Text(DeckL("这个快捷键被其他应用占用了，请换一个。"))
-                .deckFont(.footnote)
-                .foregroundStyle(.orange)
-        }
-        Picker(DeckL("保留时间"), selection: $model.retentionDays) {
-            Text(DeckL("7 天")).tag(7)
-            Text(DeckL("30 天")).tag(30)
-            Text(DeckL("90 天")).tag(90)
-            Text(DeckL("一年")).tag(365)
-            Text(DeckL("永久")).tag(0)
-        }
-        Picker(DeckL("最多保留"), selection: $model.maximumItems) {
-            Text(DeckL("200 条")).tag(200)
-            Text(DeckL("1000 条")).tag(1000)
-            Text(DeckL("5000 条")).tag(5000)
-        }
-        Text(DeckLF("置顶内容不受限制。共 %1$@ 条，约 %2$@。", "Pinned items are exempt. %1$@ items, about %2$@.", String(model.totalCount), Format.bytes(UInt64(model.totalBytes))))
-            .deckFont(.footnote)
-            .foregroundStyle(.secondary)
-
-        DisclosureGroup(DeckLF("不记录这些应用（%@）", "Excluded apps (%@)", String(model.blockedApps.count))) {
-            ForEach(model.blockedApps, id: \.self) { bundleID in
-                HStack {
-                    Text(displayName(bundleID)).lineLimit(1)
-                    Spacer()
-                    Button(DeckL("移除")) { model.blockedApps.removeAll { $0 == bundleID } }
-                        .buttonStyle(.link)
-                }
+        ClipboardStorageSettings(model: model)
+        Section(DeckL("选项")) {
+            Button(DeckL("打开剪贴板", "Open clipboard"), action: onOpenBrowser)
+            Toggle(DeckL("暂停记录"), isOn: $model.isPaused)
+            HStack {
+                Text(DeckL("打开历史的快捷键"))
+                Spacer()
+                HotKeyRecorder(hotKey: hotKey.hotKey, onChange: onHotKeyChange)
             }
-            Menu(DeckL("从运行中的应用添加…")) {
-                ForEach(runningApps, id: \.bundleID) { app in
-                    Button(app.name) {
-                        if !model.blockedApps.contains(app.bundleID) { model.blockedApps.append(app.bundleID) }
+            if hotKey.failed {
+                Text(DeckL("这个快捷键被其他应用占用了，请换一个。"))
+                    .deckFont(.footnote)
+                    .foregroundStyle(.orange)
+            }
+            DisclosureGroup(DeckLF("不记录这些应用（%@）", "Excluded apps (%@)", String(model.blockedApps.count))) {
+                ForEach(model.blockedApps, id: \.self) { bundleID in
+                    HStack {
+                        Text(displayName(bundleID)).lineLimit(1)
+                        Spacer()
+                        Button(DeckL("移除")) { model.blockedApps.removeAll { $0 == bundleID } }
+                            .buttonStyle(.link)
+                    }
+                }
+                Menu(DeckL("从运行中的应用添加…")) {
+                    ForEach(runningApps, id: \.bundleID) { app in
+                        Button(app.name) {
+                            if !model.blockedApps.contains(app.bundleID) { model.blockedApps.append(app.bundleID) }
+                        }
                     }
                 }
             }
-        }
-
-        HStack {
-            Spacer()
-            Button(DeckL("清空历史…"), role: .destructive) { isConfirmingClear = true }
-        }
-        .confirmationDialog(DeckL("清空剪贴板历史？"), isPresented: $isConfirmingClear) {
-            Button(DeckL("清空，保留置顶"), role: .destructive) { model.clearHistory(keepingPinned: true) }
-            Button(DeckL("全部清空"), role: .destructive) { model.clearHistory(keepingPinned: false) }
-        } message: {
-            Text(DeckL("删除后不能恢复。"))
         }
     }
 

@@ -153,6 +153,16 @@ final class SystemSampler {
         }
     }
 
+    func refreshVolumes() {
+        queue.async { [self] in
+            guard active.contains(.disk) else { return }
+            snapshot.disk.volumes = disk.volumes()
+            var update = snapshot
+            update.sampledMetrics = [] // A mount event is not a new I/O rate sample.
+            onSample?(update)
+        }
+    }
+
     func refreshBattery() {
         queue.async { [self] in
             readBattery()
@@ -223,7 +233,9 @@ final class SystemSampler {
             snapshot.disk.writeBytesPerSecond = rates.write
             snapshot.disk.totalReadBytes = rates.totalRead
             snapshot.disk.totalWrittenBytes = rates.totalWrite
-            if isPanelVisible, tick % 10 == 0 || snapshot.disk.volumes.isEmpty { snapshot.disk.volumes = disk.volumes() }
+            if tick % (isPanelVisible ? 10 : 60) == 0 || snapshot.disk.volumes.isEmpty {
+                snapshot.disk.volumes = disk.volumes()
+            }
         }
         if metrics.contains(.sensors) {
             if tick % (isPanelVisible ? 2 : 10) == 0 {
