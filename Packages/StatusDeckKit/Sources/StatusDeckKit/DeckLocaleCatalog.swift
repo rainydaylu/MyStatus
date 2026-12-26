@@ -16,6 +16,28 @@ enum DeckLocaleCatalog {
     private static let rows = #"""
 System default|Langue du système|Systemsprache|システムに従う|시스템 언어 따르기
 Interface language|Langue de l’interface|Oberflächensprache|表示言語|인터페이스 언어
+Interface|Interface|Oberfläche|インターフェイス|인터페이스
+Spacing|Espacement|Abstände|間隔|간격
+Window size|Taille des fenêtres|Fenstergröße|ウインドウサイズ|창 크기
+Reset to 100%|Rétablir 100 %|Auf 100 % zurücksetzen|100%に戻す|100%로 재설정
+Lower spacing brings cards closer. Window size scales text and icons. Settings stays the same size.|Réduisez l’espacement pour rapprocher les cartes. La taille des fenêtres ajuste aussi le texte et les icônes. Les réglages gardent leur taille.|Kleinere Abstände rücken die Karten zusammen. Die Fenstergröße skaliert Text und Symbole mit. Die Einstellungen bleiben gleich groß.|間隔を下げるとカードが詰まります。文字とアイコンもウインドウと一緒に拡大・縮小されます。設定画面のサイズは変わりません。|간격을 줄이면 카드가 가까워집니다. 텍스트와 아이콘도 창과 함께 조절되며 설정 창 크기는 유지됩니다.
+Card width|Largeur de carte|Kartenbreite|カードの幅|카드 너비
+Half|Moitié|Halb|半分|절반
+Full|Entière|Voll|全幅|전체
+Display|Affichage|Anzeige|表示|표시
+Show in menu bar|Afficher dans la barre des menus|In der Menüleiste anzeigen|メニューバーに表示|메뉴 막대에 표시
+Show uptime in the menu bar|Afficher la durée de fonctionnement dans la barre des menus|Laufzeit in der Menüleiste anzeigen|メニューバーに稼働時間を表示|메뉴 막대에 가동 시간 표시
+CPU usage|Utilisation du processeur|CPU-Auslastung|CPU使用率|CPU 사용률
+Memory usage|Mémoire utilisée|Speicherauslastung|メモリ使用率|메모리 사용률
+Wi-Fi signal|Signal Wi-Fi|WLAN-Signal|Wi-Fi信号|Wi-Fi 신호
+Connected Bluetooth devices|Appareils Bluetooth connectés|Verbundene Bluetooth-Geräte|Bluetooth接続台数|연결된 Bluetooth 기기 수
+Battery level|Niveau de batterie|Akkustand|バッテリー残量|배터리 잔량
+Display brightness|Luminosité de l’écran|Bildschirmhelligkeit|画面の輝度|화면 밝기
+Volume|Volume|Lautstärke|音量|음량
+System disk usage|Utilisation du disque système|Systemlaufwerkbelegung|システムディスク使用率|시스템 디스크 사용률
+CPU temperature|Température du processeur|CPU-Temperatur|CPU温度|CPU 온도
+Choose live readings here or in each section.|Choisissez les mesures ici ou dans chaque rubrique.|Messwerte hier oder im jeweiligen Bereich auswählen.|ここで、または各項目で表示する情報を選べます。|여기 또는 각 항목에서 표시할 값을 선택하세요.
+Preview panel|Aperçu du panneau|Panelvorschau|パネルをプレビュー|패널 미리보기
 Language|Langue|Sprache|言語|언어
 Your desktop, together|Tout votre bureau au même endroit|Alles für deinen Schreibtisch|デスクトップをひとつに|데스크탑을 한곳에서
 Preferences|Réglages|Einstellungen|設定|설정

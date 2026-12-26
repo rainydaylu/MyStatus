@@ -10,6 +10,7 @@
 #include <IOKit/graphics/IOGraphicsTypes.h>
 #include <IOKit/graphics/IOGraphicsLib.h>
 #include "StatusDeckEnergy.h"
+#include "StatusDeckPower.h"
 
 typedef CFTypeRef IOAVService;
 extern IOAVService IOAVServiceCreateWithService(CFAllocatorRef allocator, io_service_t service);

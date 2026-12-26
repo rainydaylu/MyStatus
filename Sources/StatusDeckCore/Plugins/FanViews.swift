@@ -14,7 +14,7 @@ struct FanControls: View {
             DeckTitle(detailed ? DeckL("风扇控制", "Fan control") : DeckL("风扇"))
             if !controller.authorization.isAuthorized {
                 Text(DeckL("首次调速时会申请管理员授权，与低电量模式共用。", "The first adjustment asks for administrator approval, shared with Low Power Mode."))
-                    .font(.caption)
+                    .deckFont(.caption)
                     .foregroundStyle(theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -43,20 +43,20 @@ struct FanControls: View {
             }
             if !controller.didReadFans {
                 Text(DeckL("暂未读取到 SMC 风扇数据。", "SMC fan data is unavailable."))
-                    .font(.caption).foregroundStyle(theme.secondary)
+                    .deckFont(.caption).foregroundStyle(theme.secondary)
                 if detailed && !controller.authorization.isAuthorized {
                     Button(DeckL("授权并重新检测…", "Authorize and detect again…"), action: controller.authorizeAndRefresh)
                         .disabled(controller.isBusy)
                 }
             } else if ids.isEmpty {
                 Text(DeckL("此 Mac 未报告风扇。", "This Mac reported no fans."))
-                    .font(.caption).foregroundStyle(theme.secondary)
+                    .deckFont(.caption).foregroundStyle(theme.secondary)
             } else if !controller.targets.contains(where: { $0.bounds != nil }) {
                 Text(DeckL("此 Mac 未报告有效的转速范围，风扇由系统管理。", "This Mac did not report a usable speed range. macOS manages the fans."))
-                    .font(.caption).foregroundStyle(theme.secondary)
+                    .deckFont(.caption).foregroundStyle(theme.secondary)
             }
             if let message = controller.message {
-                Text(message).font(.caption).foregroundStyle(theme.secondary)
+                Text(message).deckFont(.caption).foregroundStyle(theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -111,10 +111,10 @@ private struct FanSpeedRow<Label: View>: View {
         VStack(alignment: .leading, spacing: compact ? 5 : 10) {
             if compact { compactHeader } else { label() }
             HStack {
-                Text(DeckL("目标转速", "Target speed")).font(.system(size: compact ? 10 : 11)).foregroundStyle(theme.secondary)
+                Text(DeckL("目标转速", "Target speed")).deckFont(size: compact ? 10 : 11).foregroundStyle(theme.secondary)
                 Spacer()
                 Text("\(Int((draft ?? target).rounded())) RPM")
-                    .font(.system(size: compact ? 11 : 12, weight: .medium)).monospacedDigit().foregroundStyle(theme.primary)
+                    .deckFont(size: compact ? 11 : 12, weight: .medium).monospacedDigit().foregroundStyle(theme.primary)
             }
             Slider(value: Binding(get: { draft ?? target }, set: { draft = $0 }),
                    in: Double(range.lowerBound)...Double(range.upperBound), onEditingChanged: { isEditing = $0 }) {
@@ -128,7 +128,7 @@ private struct FanSpeedRow<Label: View>: View {
                 Spacer()
                 Text("\(range.upperBound) RPM")
             }
-            .font(.system(size: 9).monospacedDigit()).foregroundStyle(theme.secondary)
+            .deckFont(size: 9).monospacedDigit().foregroundStyle(theme.secondary)
             if !compact, showsRestore { restoreButton }
         }
         .disabled(controller.isBusy)
@@ -151,12 +151,12 @@ private struct FanSpeedRow<Label: View>: View {
     private var compactHeader: some View {
         HStack(spacing: 7) {
             Text(DeckLF("风扇 %ld", "Fan %ld", fan.id + 1))
-                .font(.system(size: 11, weight: .medium)).foregroundStyle(theme.primary)
+                .deckFont(size: 11, weight: .medium).foregroundStyle(theme.primary)
             if showsRestore {
                 restoreButton
             } else {
                 Text(DeckL("系统自动", "System Auto"))
-                    .font(.system(size: 10)).foregroundStyle(theme.secondary)
+                    .deckFont(size: 10).foregroundStyle(theme.secondary)
             }
             Spacer(minLength: 4)
             compactReading
@@ -181,8 +181,8 @@ private struct FanSpeedRow<Label: View>: View {
     private var rpmLabel: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text((fan.currentSpeed.map(Double.init) ?? readingRPM).map { "\(Int($0.rounded()))" } ?? "—")
-                .font(.system(size: 15, weight: .medium, design: .rounded)).monospacedDigit().foregroundStyle(theme.primary)
-            Text("RPM").font(.system(size: 9)).foregroundStyle(theme.secondary)
+                .deckFont(size: 15, weight: .medium, design: .rounded).monospacedDigit().foregroundStyle(theme.primary)
+            Text("RPM").deckFont(size: 9).foregroundStyle(theme.secondary)
         }
     }
 
@@ -192,10 +192,10 @@ private struct FanSpeedRow<Label: View>: View {
             controller.automatic(fan)
         } label: {
             if compact {
-                Text(DeckL("恢复自动", "Return to Auto")).font(.system(size: 10, weight: .medium))
+                Text(DeckL("恢复自动", "Return to Auto")).deckFont(size: 10, weight: .medium)
             } else {
                 SwiftUI.Label(DeckL("恢复自动", "Return to Auto"), systemImage: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 13, weight: .medium))
+                    .deckFont(size: 13, weight: .medium)
                     .frame(maxWidth: .infinity).padding(.vertical, 5)
             }
         }
@@ -220,19 +220,19 @@ private struct FanReadout: View {
                 }.frame(width: 44, height: 44)
             }
             if compact {
-                Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(theme.primary)
-                Text(mode).font(.system(size: 10)).foregroundStyle(theme.secondary)
+                Text(title).deckFont(size: 11, weight: .medium).foregroundStyle(theme.primary)
+                Text(mode).deckFont(size: 10).foregroundStyle(theme.secondary)
             } else {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: compact ? 11 : 12, weight: .medium)).foregroundStyle(theme.primary)
-                Text(mode).font(.system(size: compact ? 9 : 10)).foregroundStyle(theme.secondary)
+                Text(title).deckFont(size: compact ? 11 : 12, weight: .medium).foregroundStyle(theme.primary)
+                Text(mode).deckFont(size: compact ? 9 : 10).foregroundStyle(theme.secondary)
             }
             }
             Spacer(minLength: 5)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(rpm.map { "\(Int($0.rounded()))" } ?? "—")
-                    .font(.system(size: compact ? 15 : 23, weight: .medium, design: .rounded)).monospacedDigit().foregroundStyle(theme.primary)
-                Text("RPM").font(.system(size: 9)).foregroundStyle(theme.secondary)
+                    .deckFont(size: compact ? 15 : 23, weight: .medium, design: .rounded).monospacedDigit().foregroundStyle(theme.primary)
+                Text("RPM").deckFont(size: 9).foregroundStyle(theme.secondary)
             }
         }.padding(.vertical, 2)
     }

@@ -53,11 +53,12 @@ private struct WiFiRow: View {
 }
 
 struct WiFiDetail: View {
+    @Environment(\.deckInterface) private var interface
     @ObservedObject var wifi: WiFiController
 
     var body: some View {
         let state = wifi.state
-        VStack(spacing: 6) {
+        VStack(spacing: interface.spacing(6, minimum: 3)) {
             if let name = state.interfaceName {
                 DeckCard {
                     VStack(alignment: .leading, spacing: 5) {
@@ -204,7 +205,7 @@ private struct DeviceBattery: View {
             DeckRing(value: Double(level) / 100, color: level <= 20 ? theme.negative : theme.accent, lineWidth: 5) {
                 VStack(spacing: 1) {
                     Text("\(level)%")
-                        .font(.system(size: 13))
+                        .deckFont(size: 13)
                         .monospacedDigit()
                     Image(systemName: symbol)
                         .font(.system(size: 13))
@@ -237,7 +238,7 @@ private struct BluetoothDetail: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(bluetooth.power.isOn ? DeckL("蓝牙已开启") : DeckL("蓝牙已关闭"))
-                    .font(.system(size: 13))
+                    .deckFont(size: 13)
                     .foregroundStyle(theme.primary)
                 Spacer()
                 DeckSwitch(isOn: bluetooth.power.isOn, isEnabled: bluetooth.power != .unavailable) {
@@ -305,10 +306,10 @@ private struct BluetoothDetail: View {
             }
         }) {
             if bluetooth.busyAddress == device.address {
-                Text("…").font(.system(size: 11)).foregroundStyle(theme.secondary)
+                Text("…").deckFont(size: 11).foregroundStyle(theme.secondary)
             } else {
                 Text(batteryText(device))
-                    .font(.system(size: 11))
+                    .deckFont(size: 11)
                     .monospacedDigit()
                     .foregroundStyle(theme.secondary)
             }
@@ -327,7 +328,7 @@ private struct BluetoothDetail: View {
         DeckInset {
             HStack(spacing: 10) {
                 Text(text)
-                    .font(.system(size: 11))
+                    .deckFont(size: 11)
                     .foregroundStyle(theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
@@ -374,11 +375,12 @@ private struct InputSourceRow: View {
 }
 
 private struct InputSourceDetail: View {
+    @Environment(\.deckInterface) private var interface
     @ObservedObject var sources: InputSourceController
     @Environment(\.deckTheme) private var theme
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: interface.spacing(8, minimum: 4)) {
             DeckTitle(DeckL("输入法")).frame(maxWidth: .infinity, alignment: .leading)
             ForEach(sources.sources) { source in
                 Button {
@@ -389,10 +391,10 @@ private struct InputSourceDetail: View {
                         Spacer(minLength: 4)
                         if source.isCurrent { Image(systemName: "checkmark").accessibilityHidden(true) }
                     }
-                    .font(.system(size: 13, weight: source.isCurrent ? .semibold : .regular))
+                    .deckFont(size: 13, weight: source.isCurrent ? .semibold : .regular)
                     .foregroundStyle(theme.primary)
                     .padding(.horizontal, 12)
-                    .frame(minHeight: 36)
+                    .frame(minHeight: interface.spacing(36, minimum: 28))
                     .contentShape(Rectangle())
                     .deckGlass(in: RoundedRectangle(cornerRadius: 11),
                                tint: source.isCurrent ? theme.accent.opacity(0.18) : nil,

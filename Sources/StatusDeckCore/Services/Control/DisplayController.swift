@@ -496,7 +496,7 @@ final class DisplayController: ObservableObject {
 
     func brightnessKeyTarget() -> DisplayState? {
         let pointer = displayUnderPointer()
-        let preferExternal = UserDefaults.standard.object(forKey: "keys.preferExternal") as? Bool ?? true
+        let preferExternal = BrightnessKeyPreference.prefersExternal()
         if !preferExternal { return pointer }
         if let pointer, pointer.kind != .apple { return pointer }
         return displays.first { !$0.isBuiltIn && $0.kind != .apple } ?? pointer

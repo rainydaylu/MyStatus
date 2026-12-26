@@ -6,10 +6,16 @@ import UniformTypeIdentifiers
 
 struct ClipboardRow: View {
     @ObservedObject var model: ClipboardModel
+    @Environment(\.isHalfWidthPanelTile) private var halfWidth
 
     var body: some View {
         let count = model.totalCount == 1 ? DeckL("1 条", "1 item") : DeckLF("%ld 条", "%ld items", model.totalCount)
-        DeckTitleRow(DeckL("剪贴板"), value: model.isPaused ? DeckL("已暂停", "Paused") + " · " + count : count)
+        let value = model.isPaused ? DeckL("已暂停", "Paused") + " · " + count : count
+        if halfWidth {
+            PanelTileLabel(title: DeckL("剪贴板"), value: value, symbol: "doc.on.clipboard", isActive: !model.isPaused)
+        } else {
+            DeckTitleRow(DeckL("剪贴板"), value: value)
+        }
     }
 }
 
@@ -26,7 +32,7 @@ private struct ClipboardSearchField: View {
                 .font(.system(size: 11))
                 .foregroundStyle(theme.secondary)
             if model.isDryRun {
-                Text(DeckL("搜索")).font(.system(size: 12)).foregroundStyle(theme.tertiary)
+                Text(DeckL("搜索")).deckFont(size: 12).foregroundStyle(theme.tertiary)
                 Spacer(minLength: 0)
             } else {
                 field
@@ -41,7 +47,7 @@ private struct ClipboardSearchField: View {
     private var field: some View {
         let text = TextField(DeckL("搜索"), text: $model.query)
             .textFieldStyle(.plain)
-            .font(.system(size: 12))
+            .deckFont(size: 12)
             .foregroundStyle(theme.primary)
         if let focus {
             text.focused(focus)
@@ -92,6 +98,7 @@ private struct ClipLeading: View {
 }
 
 private struct ClipRow: View {
+    @Environment(\.deckInterface) private var interface
     let item: ClipboardItem
     let isSelected: Bool
     let lineLimit: Int
@@ -108,7 +115,7 @@ private struct ClipRow: View {
             ClipLeading(item: item)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.displayPreview)
-                    .font(item.kind == .code ? .system(size: 11, design: .monospaced) : .system(size: 12))
+                    .deckFont(size: item.kind == .code ? 11 : 12, design: item.kind == .code ? .monospaced : .default)
                     .foregroundStyle(theme.primary)
                     .lineLimit(lineLimit)
                     .multilineTextAlignment(.leading)
@@ -117,7 +124,7 @@ private struct ClipRow: View {
                         Image(systemName: "pin.fill").font(.system(size: 8)).foregroundStyle(theme.accent)
                     }
                     Text([item.sourceName, Format.relativeTime(item.createdAt)].compactMap { $0 }.joined(separator: " · "))
-                        .font(.system(size: 10))
+                        .deckFont(size: 10)
                         .foregroundStyle(theme.secondary)
                         .lineLimit(1)
                 }
@@ -130,7 +137,7 @@ private struct ClipRow: View {
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, interface.spacing(4, minimum: 2))
         .padding(.horizontal, 6)
         .background(background)
         .contentShape(Rectangle())
@@ -152,6 +159,7 @@ private struct ClipRow: View {
 // MARK: - In the panel
 
 struct ClipboardPanelSection: View {
+    @Environment(\.deckInterface) private var interface
     @ObservedObject var model: ClipboardModel
     @ObservedObject var hotKey: HotKeyModel
     let onOpenBrowser: () -> Void
@@ -160,13 +168,13 @@ struct ClipboardPanelSection: View {
     private let visibleRows = 6
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: interface.spacing(7, minimum: 4)) {
             ClipboardAccessNotice(model: model)
             ClipboardSearchField(model: model)
             ClipboardFilterBar(model: model)
             if model.items.isEmpty {
                 Text(model.query.isEmpty ? DeckL("还没有记录。复制点什么试试。") : DeckL("没有找到匹配的内容。"))
-                    .font(.system(size: 12))
+                    .deckFont(size: 12)
                     .foregroundStyle(theme.secondary)
                     .padding(.vertical, 6)
             }
@@ -182,7 +190,7 @@ struct ClipboardPanelSection: View {
             }
             HStack {
                 Text(hotKey.failed ? DeckLF("快捷键 %@ 被占用", "Shortcut %@ is already in use", hotKey.hotKey.label) : DeckL("点击复制，再按 ⌘V 粘贴"))
-                    .font(.system(size: 10.5))
+                    .deckFont(size: 10.5)
                     .foregroundStyle(hotKey.failed ? theme.warning : theme.tertiary)
                 Spacer()
                 DeckTextButton(DeckLF("全部历史 %@", "Full history %@", hotKey.hotKey.label), action: onOpenBrowser)
@@ -211,7 +219,7 @@ struct ClipboardAccessNotice: View {
         DeckInset {
             VStack(alignment: .leading, spacing: 4) {
                 Text(text)
-                    .font(.system(size: 11))
+                    .deckFont(size: 11)
                     .foregroundStyle(theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
@@ -252,7 +260,7 @@ struct ClipPreview: View {
             }
         } else {
             Text(DeckL("没有选中的内容"))
-                .font(.system(size: 12))
+                .deckFont(size: 12)
                 .foregroundStyle(theme.secondary)
         }
     }
@@ -287,13 +295,13 @@ struct ClipPreview: View {
                         .fill(Color(.sRGB, red: color.red, green: color.green, blue: color.blue, opacity: color.alpha))
                         .frame(height: 90)
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.cardStroke, lineWidth: 1))
-                    Text(item.text ?? "").font(.system(size: 13, design: .monospaced)).foregroundStyle(theme.primary)
+                    Text(item.text ?? "").deckFont(size: 13, design: .monospaced).foregroundStyle(theme.primary)
                 }
             }
         default:
             ScrollView(.vertical) {
                 Text(item.text ?? item.displayPreview)
-                    .font(item.kind == .code ? .system(size: 11.5, design: .monospaced) : .system(size: 12.5))
+                    .deckFont(size: item.kind == .code ? 11.5 : 12.5, design: item.kind == .code ? .monospaced : .default)
                     .foregroundStyle(theme.primary)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -322,7 +330,7 @@ struct ClipboardSettings: View {
         }
         if hotKey.failed {
             Text(DeckL("这个快捷键被其他应用占用了，请换一个。"))
-                .font(.footnote)
+                .deckFont(.footnote)
                 .foregroundStyle(.orange)
         }
         Picker(DeckL("保留时间"), selection: $model.retentionDays) {
@@ -338,7 +346,7 @@ struct ClipboardSettings: View {
             Text(DeckL("5000 条")).tag(5000)
         }
         Text(DeckLF("置顶内容不受限制。共 %1$@ 条，约 %2$@。", "Pinned items are exempt. %1$@ items, about %2$@.", String(model.totalCount), Format.bytes(UInt64(model.totalBytes))))
-            .font(.footnote)
+            .deckFont(.footnote)
             .foregroundStyle(.secondary)
 
         DisclosureGroup(DeckLF("不记录这些应用（%@）", "Excluded apps (%@)", String(model.blockedApps.count))) {

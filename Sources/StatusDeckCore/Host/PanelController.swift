@@ -155,6 +155,7 @@ struct MenuPanelSurface: View {
 
 /// Draw the shadow separately so glass cannot turn it into a bright material.
 private struct MenuPanelShadow: View {
+    @Environment(\.deckInterface) private var interface
     let cornerRadius: CGFloat
     let isDark: Bool
 
@@ -163,9 +164,12 @@ private struct MenuPanelShadow: View {
             let bounds = CGRect(origin: .zero, size: size).insetBy(dx: 24, dy: 24)
             guard bounds.width > 0, bounds.height > 0 else { return }
             let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).path(in: bounds)
+            // A shorter, lighter shadow keeps adjacent glass edges distinct.
+            let opacity = isDark ? interface.spacing(0.28, minimum: 0.16) : interface.spacing(0.16, minimum: 0.085)
             context.drawLayer { layer in
-                layer.addFilter(.shadow(color: .black.opacity(isDark ? 0.28 : 0.16),
-                                        radius: 9, x: 0, y: 3, options: .shadowOnly))
+                layer.addFilter(.shadow(color: .black.opacity(opacity),
+                                        radius: interface.spacing(9, minimum: 3.5),
+                                        x: 0, y: interface.spacing(3, minimum: 1), options: .shadowOnly))
                 layer.fill(shape, with: .color(.black))
             }
             // The card's interior stays transparent, including at full translucency.
@@ -177,6 +181,7 @@ private struct MenuPanelShadow: View {
 
 @available(macOS 26.0, *)
 private struct NativeMenuGlass: NSViewRepresentable {
+    @Environment(\.deckInterface) private var interface
     let cornerRadius: CGFloat
     let isDark: Bool
 
@@ -184,6 +189,7 @@ private struct NativeMenuGlass: NSViewRepresentable {
         let view = NSGlassEffectView(frame: .zero)
         view.wantsLayer = true
         view.layer?.masksToBounds = true
+        if interface.compact { view.layer?.cornerCurve = .continuous }
         view.contentView = NSView(frame: .zero)
         return view
     }
@@ -200,6 +206,7 @@ private struct NativeMenuGlass: NSViewRepresentable {
 }
 
 private struct FrostedMenuSurface: NSViewRepresentable {
+    @Environment(\.deckInterface) private var interface
     let cornerRadius: CGFloat
     let intensity: Double
     var material: NSVisualEffectView.Material = .popover
@@ -212,11 +219,13 @@ private struct FrostedMenuSurface: NSViewRepresentable {
         view.wantsLayer = true
         view.layer?.cornerRadius = cornerRadius
         view.layer?.masksToBounds = true
+        if interface.compact { view.layer?.cornerCurve = .continuous }
         return view
     }
 
     func updateNSView(_ view: NSVisualEffectView, context: Context) {
         view.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
+        if interface.compact { view.layer?.cornerRadius = cornerRadius }
         view.alphaValue = min(1, max(0, intensity))
     }
 }
@@ -258,9 +267,12 @@ enum PanelGeometry {
     static let coordinateSpace = "statusdeck.panel"
 
     struct Layout: Equatable {
+        let tiles: PanelTileLayout
         /// The window, on screen. It has room for the flyouts and the screen's full
         /// height, and lets clicks through wherever there is no card.
         var window: CGRect
+        var canvas: CGSize { tiles.interface.canvasSize(window.size) }
+
         /// Left edges of the two columns of cards, inside the window.
         var panelX: CGFloat
         var flyoutX: CGFloat
@@ -270,8 +282,8 @@ enum PanelGeometry {
         var screenRange: ClosedRange<CGFloat>
 
         func flyoutPosition(for row: CGRect) -> CGFloat {
-            guard row.width < DeckTheme.panelWidth - 1 else { return flyoutX }
-            let isRightColumn = row.midX > panelX + DeckTheme.panelWidth / 2
+            guard row.width < tiles.width - 1 else { return flyoutX }
+            let isRightColumn = row.midX > panelX + tiles.width / 2
             return (isRightColumn ? rightFlyoutX : leftFlyoutX) ?? flyoutX
         }
 
@@ -286,8 +298,8 @@ enum PanelGeometry {
         }
 
         func backdropFrame(contentHeight: CGFloat) -> CGRect {
-            CGRect(x: panelX - backdropSpread, y: 0, width: DeckTheme.panelWidth + 2 * backdropSpread,
-                          height: min(window.height, contentHeight + PanelGeometry.backdropBottomSpread))
+            CGRect(x: panelX - backdropSpread, y: 0, width: tiles.width + 2 * backdropSpread,
+                          height: min(canvas.height, contentHeight + PanelGeometry.backdropBottomSpread))
         }
 
         func backdropFeather(contentHeight: CGFloat) -> PanelBackdropMask.Feather {
@@ -298,8 +310,12 @@ enum PanelGeometry {
     }
 
     /// Under the menu bar icon, with the detail on the side with more of the screen.
-    static func layout(anchor: CGRect, visible: CGRect) -> Layout {
-        let panelWidth = DeckTheme.panelWidth
+    static func layout(anchor: CGRect, visible: CGRect, tiles: PanelTileLayout = PanelTileLayout()) -> Layout {
+        // Do all placement in one coordinate space, including on a display
+        // to the left of the primary one. Only the NSPanel frame uses screen units.
+        let visible = tiles.interface.canvasRect(visible)
+        let anchor = tiles.interface.canvasRect(anchor)
+        let panelWidth = tiles.width
         let flyoutWidth = DeckTheme.flyoutWidth
         let panelLeft = max(visible.minX + screenInset, min(anchor.midX - panelWidth / 2, visible.maxX - panelWidth - screenInset))
         let panelRight = panelLeft + panelWidth
@@ -326,7 +342,9 @@ enum PanelGeometry {
                        (outerRight ?? ((right ?? flyoutLeft) + flyoutWidth)) + margin)
         let top = min(anchor.minY, visible.maxY)
         return Layout(
-            window: CGRect(x: minX, y: visible.minY, width: maxX - minX, height: top - visible.minY),
+            tiles: tiles,
+            window: tiles.interface.screenRect(CGRect(x: minX, y: visible.minY,
+                                                       width: maxX - minX, height: top - visible.minY)),
             panelX: panelLeft - minX,
             flyoutX: flyoutLeft - minX,
             leftFlyoutX: left.map { $0 - minX },
@@ -516,7 +534,7 @@ private struct PanelRoot: View {
     @State private var panelHeight: CGFloat = 0
 
     var body: some View {
-        let shown = min(panelHeight, layout.window.height)
+        let shown = min(panelHeight, layout.canvas.height)
         let backdrop = layout.backdropFrame(contentHeight: shown)
         DeckThemeRoot {
             ZStack(alignment: .topLeading) {
@@ -525,7 +543,7 @@ private struct PanelRoot: View {
                 if let active = hover.active {
                     let side = layout.drilldownPosition(beside: active.flyoutX)
                     let replacesDetail = side == nil && hover.drilldown != nil
-                    FlyoutColumn(x: active.flyoutX, rowTop: active.rowTop, windowHeight: layout.window.height,
+                    FlyoutColumn(x: active.flyoutX, rowTop: active.rowTop, windowHeight: layout.canvas.height,
                                  onFrame: { hover.flyoutFrame = $0 }) {
                         if let drilldown = hover.drilldown, replacesDetail {
                             drilldownContent(drilldown, isInline: true)
@@ -547,7 +565,7 @@ private struct PanelRoot: View {
                         .id(active.section.id)
                         .transition(.opacity.combined(with: .offset(x: active.flyoutX < layout.panelX ? 5 : -5)))
                     if let side, let drilldown = hover.drilldown {
-                        FlyoutColumn(x: side, rowTop: drilldown.anchor?.minY ?? active.rowTop, windowHeight: layout.window.height,
+                        FlyoutColumn(x: side, rowTop: drilldown.anchor?.minY ?? active.rowTop, windowHeight: layout.canvas.height,
                                      onFrame: { hover.drilldownFrame = $0 }) {
                             drilldownContent(drilldown, isInline: false)
                         }
@@ -567,10 +585,11 @@ private struct PanelRoot: View {
             .modifier(MenuPanelPalette())
         }
         .environment(\.colorScheme, state.appearance.colorScheme(following: colorScheme))
+        .scaledWindow(layout.tiles.interface, size: layout.window.size)
     }
 
     private func drilldownContent(_ drilldown: PanelDrilldown, isInline: Bool) -> some View {
-        VStack(spacing: DeckTheme.cardSpacing) {
+        PanelCardStack {
             DeckCard {
                 HStack {
                     DeckTitle(drilldown.title)
@@ -600,43 +619,90 @@ private struct PanelColumn: View {
     @Binding var height: CGFloat
 
     var body: some View {
-        let columnWidth = DeckTheme.panelWidth + PanelGeometry.margin * 2
-        let shown = height == 0 ? 0 : min(height + PanelGeometry.footerShadowRoom, layout.window.height)
+        let columnWidth = layout.tiles.width + PanelGeometry.margin * 2
+        let shown = height == 0 ? 0 : min(height + PanelGeometry.footerShadowRoom, layout.canvas.height)
         ScrollView(.vertical, showsIndicators: false) {
-            PanelTileGrid(sections: manager.activePlugins.flatMap(\.sections), store: store, hover: hover,
+            PanelTileGrid(tiles: layout.tiles, sections: manager.activePlugins.flatMap(\.sections), store: store, hover: hover,
                           onOpenSettings: { onOpenSettings(PluginSettingsSelection.general) }, onOpenDetail: onOpenDetail)
             .padding(.horizontal, PanelGeometry.margin)
             .padding(.vertical, PanelGeometry.verticalPadding)
             .frame(width: columnWidth)
             .padding(.leading, layout.panelX - PanelGeometry.margin)
-            .frame(width: layout.window.width, alignment: .leading)
+            .frame(width: layout.canvas.width, alignment: .leading)
             .reportsContentHeight()
             .padding(.bottom, PanelGeometry.footerShadowRoom)
         }
         // Keep vertical scrolling clipped, but let the glass render to the sides
         // of the cards without meeting the scroll boundary at the card margin.
         .scrollContentBackground(.hidden)
-        .frame(width: layout.window.width, height: shown)
+        .frame(width: layout.canvas.width, height: shown)
         .onPreferenceChange(RowFramesKey.self) { frames in
             MainActor.assumeIsolated { hover.rowFrames = frames }
         }
         .onPreferenceChange(ContentHeightKey.self) { value in
             MainActor.assumeIsolated {
                 height = value
-                hover.panelFrame = CGRect(x: layout.panelX, y: 0, width: DeckTheme.panelWidth, height: min(value, layout.window.height))
+                hover.panelFrame = CGRect(x: layout.panelX, y: 0, width: layout.tiles.width, height: min(value, layout.canvas.height))
             }
         }
     }
 }
 
-enum PanelTileLayout {
-    static let spacing: CGFloat = 12
-    static let compactHeight: CGFloat = 65
-    static let compactWidth = (DeckTheme.panelWidth - spacing) / 2
+struct PanelTileLayout: Equatable {
+    let interface: DeckInterface
+    let fullWidth: Set<String>
+    let width = DeckTheme.panelWidth
+    let spacing: CGFloat
+    let halfHeight: CGFloat
+    let horizontalInset: CGFloat
+    let verticalInset: CGFloat
+    let radius: CGFloat
+    var halfWidth: CGFloat { (width - spacing) / 2 }
 
-    static func isCompact(_ sectionID: String) -> Bool {
-        ["wifi", "bluetooth", "inputsource", "battery"].contains(sectionID)
+    // AppKit places the window before SwiftUI lays out its rows. Take one
+    // measurement for the window, tiles, backdrop and hit regions at open.
+    init(defaults: UserDefaults) {
+        let expanded = Self.flexibleSections.filter { id in
+            let key = Self.fullWidthKey(id)
+            return defaults.object(forKey: key) == nil ? Self.defaultFullWidth.contains(id) : defaults.bool(forKey: key)
+        }
+        self.init(DeckInterface(defaults: defaults), fullWidth: expanded)
     }
+
+    init(_ interface: DeckInterface = DeckInterface(), fullWidth: Set<String> = defaultFullWidth) {
+        self.interface = interface
+        self.fullWidth = fullWidth
+        spacing = interface.spacing(12, minimum: 4)
+        // Sizes here are in the panel's logical coordinate space.
+        halfHeight = interface.spacing(65, minimum: 44)
+        horizontalInset = interface.spacing(15, minimum: 11)
+        verticalInset = interface.spacing(13, minimum: 5)
+        radius = 20 + 4 * interface.densityProgress
+    }
+
+    func cornerRadius(for id: String) -> CGFloat {
+        let iconTile = usesIconTile(id)
+        // The original 100% control shapes are independent of window zoom.
+        guard interface.compact else { return iconTile ? halfHeight / 2 : radius }
+        // Keep the compact controls aligned with the larger cards. Short rows
+        // start with tighter corners and round out more slowly as they grow.
+        let progress = interface.densityProgress
+        if iconTile { return radius + (halfHeight / 2 - radius) * progress }
+        if id == "host.uptime" || id == "clipboard" { return 14 + 10 * progress * progress }
+        return radius
+    }
+
+    private static let alwaysIconTiles: Set<String> = ["wifi", "bluetooth", "inputsource", "battery"]
+    static let defaultFullWidth: Set<String> = ["clipboard"]
+    static let flexibleSections = alwaysIconTiles.union(defaultFullWidth)
+    static func fullWidthKey(_ id: String) -> String { "panel.fullWidth.\(id)" }
+
+    static func isHalfWidth(_ sectionID: String, fullWidth: Set<String> = defaultFullWidth) -> Bool {
+        flexibleSections.contains(sectionID) && !fullWidth.contains(sectionID)
+    }
+    func usesHalfWidth(_ id: String) -> Bool { Self.isHalfWidth(id, fullWidth: fullWidth) }
+    // Clipboard retains its original single-line row when it spans both columns.
+    func usesIconTile(_ id: String) -> Bool { Self.alwaysIconTiles.contains(id) || usesHalfWidth(id) }
 
     /// Budget for the tallest form of each built-in card before live data arrives.
     /// Leave room for uptime, Edit Controls, and the outer panel margins.
@@ -645,17 +711,18 @@ enum PanelTileLayout {
             "display": 90, "sound": 90, "mediakeys": 68, "cpu": 190,
             "memory": 138, "disk": 68, "network": 124, "sensors": 200, "clipboard": 52
         ]
+        let layout = PanelTileLayout()
         var remaining = max(0, screenHeight - 130)
         var hasHalfRow = false
         var hidden: Set<String> = []
         for id in orderedIDs where id.hasPrefix("com.statusdeck.") {
             let section = String(id.dropFirst("com.statusdeck.".count))
-            let compact = isCompact(section)
-            guard let height = compact ? compactHeight : heights[section] else { continue }
-            let cost = compact && hasHalfRow ? 0 : height + spacing
+            let halfWidth = isHalfWidth(section)
+            guard let height = halfWidth ? layout.halfHeight : heights[section] else { continue }
+            let cost = halfWidth && hasHalfRow ? 0 : height + layout.spacing
             if cost <= remaining {
                 remaining -= cost
-                hasHalfRow = compact && !hasHalfRow
+                hasHalfRow = halfWidth && !hasHalfRow
             } else {
                 hidden.insert(id)
             }
@@ -663,10 +730,11 @@ enum PanelTileLayout {
         return hidden
     }
 
-    static func rows(_ sections: [DeckSection]) -> [[DeckSection]] {
+    static func rows(_ sections: [DeckSection], fullWidth: Set<String> = defaultFullWidth) -> [[DeckSection]] {
         var rows: [[DeckSection]] = []
         for section in sections {
-            if isCompact(section.id), let last = rows.last, last.count == 1, isCompact(last[0].id) {
+            if isHalfWidth(section.id, fullWidth: fullWidth), let last = rows.last, last.count == 1,
+               isHalfWidth(last[0].id, fullWidth: fullWidth) {
                 rows[rows.count - 1].append(section)
             } else {
                 rows.append([section])
@@ -677,6 +745,8 @@ enum PanelTileLayout {
 }
 
 struct PanelTileGrid: View {
+    @Environment(\.deckInterface) private var interface
+    let tiles: PanelTileLayout
     let sections: [DeckSection]
     let store: SystemStore
     let hover: PanelHoverModel
@@ -687,38 +757,58 @@ struct PanelTileGrid: View {
     @Environment(\.deckTheme) private var theme
 
     var body: some View {
-        VStack(spacing: PanelTileLayout.spacing) {
+        VStack(spacing: tiles.spacing) {
             if showUptime {
                 let section = DeckSection(id: "host.uptime", title: DeckL("电脑开启时间")) {
                     PanelUptimeRow(store: store)
                 }
-                PanelRow(section: section, hover: hover, selection: selection, onOpenDetail: {})
+                PanelRow(section: section, tiles: tiles, hover: hover, selection: selection, onOpenDetail: {})
             }
-            ForEach(PanelTileLayout.rows(sections), id: \.first?.id) { row in
-                HStack(alignment: .top, spacing: PanelTileLayout.spacing) {
+            ForEach(PanelTileLayout.rows(sections, fullWidth: tiles.fullWidth), id: \.first?.id) { row in
+                HStack(alignment: .top, spacing: tiles.spacing) {
                     ForEach(row) { section in
-                        PanelRow(section: section, hover: hover, selection: selection) { onOpenDetail(section.id) }
+                        PanelRow(section: section, tiles: tiles, hover: hover, selection: selection) { onOpenDetail(section.id) }
                     }
-                    if row.count == 1, let first = row.first, PanelTileLayout.isCompact(first.id) {
+                    if row.count == 1, let first = row.first, tiles.usesHalfWidth(first.id) {
                         Spacer(minLength: 0)
                     }
                 }
             }
             if sections.isEmpty {
                 Text(DeckL("所有插件都已关闭。点击「编辑控制」开启。", "All plugins are off. Choose Edit Controls to enable them."))
-                    .font(.system(size: 12))
+                    .deckFont(size: 12)
                     .foregroundStyle(theme.secondary)
-                    .padding(14)
+                    .padding(interface.spacing(14, minimum: 9))
                     .frame(maxWidth: .infinity)
                     .background(MenuPanelSurface())
             }
             PanelFooter(onOpenSettings: onOpenSettings)
         }
-        .frame(width: DeckTheme.panelWidth)
+        .frame(width: tiles.width)
+    }
+}
+
+// Align the two tile types without shrinking the separate 44-point toggle.
+struct PanelTileIconMetrics {
+    let diameter: CGFloat
+    let symbolSize: CGFloat
+    let inset: CGFloat
+    let labelGap: CGFloat
+    let hitWidth: CGFloat = 44
+    private var overhang: CGFloat { (hitWidth - diameter) / 2 }
+    var buttonInset: CGFloat { inset - overhang }
+    var buttonGap: CGFloat { labelGap - overhang }
+
+    init(_ interface: DeckInterface) {
+        diameter = interface.spacing(36, minimum: 30)
+        symbolSize = interface.spacing(17, minimum: 15)
+        inset = interface.spacing(12, minimum: 7)
+        labelGap = interface.spacing(9, minimum: 8)
     }
 }
 
 struct PanelTileLabel: View {
+    @Environment(\.deckInterface) private var interface
     let title: String
     let value: String?
     let symbol: String
@@ -726,28 +816,30 @@ struct PanelTileLabel: View {
     @Environment(\.deckTheme) private var theme
 
     var body: some View {
-        HStack(spacing: 9) {
+        let icon = PanelTileIconMetrics(interface)
+        HStack(spacing: icon.labelGap) {
             Image(systemName: symbol)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: icon.symbolSize, weight: .semibold))
                 .foregroundStyle(isActive ? theme.accent : theme.roundGlyph)
-                .frame(width: 36, height: 36)
+                .frame(width: icon.diameter, height: icon.diameter)
                 .background(isActive ? Color.white : theme.roundFill, in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.primary)
+                Text(title).deckFont(size: 13, weight: .semibold).foregroundStyle(theme.primary)
                 if let value {
-                    Text(value).font(.system(size: 11.5, weight: .medium)).foregroundStyle(theme.secondary)
+                    Text(value).deckFont(size: 11.5, weight: .medium).foregroundStyle(theme.secondary)
                 }
             }
             .lineLimit(1)
             .minimumScaleFactor(0.85)
-            .help(value ?? title)
+            .help([title, value].compactMap { $0 }.joined(separator: " · "))
         }
     }
 }
 
 /// Keep the small on/off icon independent from the large details touch target.
 struct PanelSplitTile: View {
+    @Environment(\.deckInterface) private var interface
     let title: String
     let value: String
     let symbol: String
@@ -759,26 +851,29 @@ struct PanelSplitTile: View {
     @Environment(\.deckTheme) private var theme
 
     var body: some View {
-        HStack(spacing: 5) {
+        let icon = PanelTileIconMetrics(interface)
+        HStack(spacing: icon.buttonGap) {
             Button(action: onToggle) {
-                Image(systemName: symbol).font(.system(size: 17, weight: .semibold))
+                Image(systemName: symbol).font(.system(size: icon.symbolSize, weight: .semibold))
                     .foregroundStyle(isActive ? theme.accent : theme.roundGlyph)
-                    .frame(width: 36, height: 36)
+                    .frame(width: icon.diameter, height: icon.diameter)
                     .background(isActive ? Color.white : theme.roundFill, in: Circle())
-                    .frame(width: 44, height: 50).contentShape(Rectangle())
+                    .frame(width: icon.hitWidth, height: interface.spacing(50, minimum: 42)).contentShape(Rectangle())
             }
             .buttonStyle(.plain).disabled(!isEnabled).help(toggleHelp).accessibilityLabel(toggleHelp)
             Button(action: onDetails) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.primary)
-                    Text(value).font(.system(size: 11.5, weight: .medium)).foregroundStyle(theme.secondary)
+                    Text(title).deckFont(size: 13, weight: .semibold).foregroundStyle(theme.primary)
+                    Text(value).deckFont(size: 11.5, weight: .medium).foregroundStyle(theme.secondary)
                 }
                 .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading).contentShape(Rectangle())
+                .frame(maxWidth: .infinity, minHeight: interface.spacing(50, minimum: 42), alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain).accessibilityLabel(title + " · " + DeckL("显示详情", "Show details"))
+            .accessibilityValue(value)
+            .help(value)
         }
-        .padding(.leading, 8).padding(.trailing, 10)
+        .padding(.leading, icon.buttonInset).padding(.trailing, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -798,7 +893,7 @@ private struct PanelFooter: View {
     var body: some View {
         Button(action: onOpenSettings) {
             Text(DeckL("编辑控制", "Edit Controls"))
-                .font(.system(size: 12, weight: .semibold))
+                .deckFont(size: 12, weight: .semibold)
                 .foregroundStyle(theme.primary)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
@@ -810,11 +905,20 @@ private struct PanelFooter: View {
     }
 }
 
+private struct HalfWidthPanelTileKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 private struct OpenPanelDetailKey: EnvironmentKey {
     static let defaultValue: (() -> Void)? = nil
 }
 
 extension EnvironmentValues {
+    var isHalfWidthPanelTile: Bool {
+        get { self[HalfWidthPanelTileKey.self] }
+        set { self[HalfWidthPanelTileKey.self] = newValue }
+    }
+
     var openPanelDetail: (() -> Void)? {
         get { self[OpenPanelDetailKey.self] }
         set { self[OpenPanelDetailKey.self] = newValue }
@@ -823,39 +927,48 @@ extension EnvironmentValues {
 
 private struct PanelRow: View {
     let section: DeckSection
+    let tiles: PanelTileLayout
     @ObservedObject var hover: PanelHoverModel
     let selection: Namespace.ID
     let onOpenDetail: () -> Void
     @Environment(\.deckTheme) private var theme
 
     var body: some View {
-        let compact = PanelTileLayout.isCompact(section.id)
-        let radius: CGFloat = compact ? PanelTileLayout.compactHeight / 2 : 24
+        let halfWidth = tiles.usesHalfWidth(section.id)
+        let iconTile = tiles.usesIconTile(section.id)
+        let split = section.id == "wifi" || section.id == "battery"
+        // Read-only rows have one click target across their full scaled bounds.
+        // Rows containing sliders, switches or third-party controls keep their own gestures.
+        let readOnly = ["cpu", "memory", "disk", "network", "sensors", "clipboard"].contains(section.id)
+        let wholeRowButton = section.detail != nil && (readOnly || (iconTile && !split))
+        let radius = tiles.cornerRadius(for: section.id)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         Group {
-            if compact && ["wifi", "battery"].contains(section.id) {
+            if split {
                 section.row
-                    .frame(width: PanelTileLayout.compactWidth, height: PanelTileLayout.compactHeight)
-            } else if compact && section.detail != nil {
+                    .frame(width: halfWidth ? tiles.halfWidth : tiles.width, height: tiles.halfHeight)
+            } else if wholeRowButton {
                 Button(action: onOpenDetail) {
                     section.row
-                        .padding(.horizontal, 12)
-                        .frame(width: PanelTileLayout.compactWidth, height: PanelTileLayout.compactHeight, alignment: .leading)
+                        .padding(.horizontal, iconTile ? PanelTileIconMetrics(tiles.interface).inset : tiles.horizontalInset)
+                        .padding(.vertical, iconTile ? 0 : tiles.verticalInset)
+                        .frame(width: halfWidth ? tiles.halfWidth : tiles.width,
+                               height: iconTile ? tiles.halfHeight : nil, alignment: .leading)
                         .contentShape(shape)
                 }
                 .buttonStyle(.plain)
             } else {
                 section.row
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 13)
-                    .environment(\.openPanelDetail, section.detail == nil ? nil : onOpenDetail)
+                    .padding(.horizontal, tiles.horizontalInset)
+                    .padding(.vertical, tiles.verticalInset)
             }
         }
+            .environment(\.isHalfWidthPanelTile, halfWidth)
             .environment(\.openPanelDetail, section.detail == nil ? nil : onOpenDetail)
-            .frame(maxWidth: compact ? PanelTileLayout.compactWidth : .infinity, alignment: .leading)
+            .frame(maxWidth: halfWidth ? tiles.halfWidth : .infinity, alignment: .leading)
             .contentShape(shape)
             .onTapGesture {
-                if section.detail != nil { onOpenDetail() }
+                if !wholeRowButton, section.detail != nil { onOpenDetail() }
             }
             .accessibilityAction(named: Text(DeckL("显示详情", "Show details"))) {
                 if section.detail != nil { onOpenDetail() }
@@ -877,6 +990,16 @@ private struct PanelRow: View {
                     value: [section.id: proxy.frame(in: .named(PanelGeometry.coordinateSpace))]
                 )
             })
+    }
+}
+
+/// Resolve spacing inside DeckThemeRoot, including for lazily opened details.
+struct PanelCardStack<Content: View>: View {
+    @Environment(\.deckInterface) private var interface
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(spacing: interface.cardSpacing, content: content)
     }
 }
 
@@ -1001,8 +1124,10 @@ final class PanelController {
         let buttonWindow = button?.window
         let screen = buttonWindow?.screen ?? NSScreen.main
         let visible = screen?.visibleFrame ?? .zero
-        let anchor = buttonWindow?.frame ?? NSRect(x: visible.maxX - DeckTheme.panelWidth, y: visible.maxY, width: DeckTheme.panelWidth, height: 0)
-        let layout = PanelGeometry.layout(anchor: anchor, visible: visible)
+        let tiles = PanelTileLayout(defaults: .standard)
+        let width = tiles.interface.points(tiles.width)
+        let anchor = buttonWindow?.frame ?? NSRect(x: visible.maxX - width, y: visible.maxY, width: width, height: 0)
+        let layout = PanelGeometry.layout(anchor: anchor, visible: visible, tiles: tiles)
         currentLayout = layout
 
         panel.setFrame(layout.window, display: false)
@@ -1020,7 +1145,8 @@ final class PanelController {
         hosting.sizingOptions = []
         directTouchTap = DirectTouchTapTarget(view: hosting) { [weak self] point in
             guard let self else { return }
-            if let id = PanelGeometry.row(at: point, frames: self.hover.rowFrames) {
+            let location = tiles.interface.canvasPoint(point)
+            if let id = PanelGeometry.row(at: location, frames: self.hover.rowFrames) {
                 self.openDetailFromClick(id)
             }
         }
@@ -1083,7 +1209,8 @@ final class PanelController {
 
         guard clickGate.permitsHover(at: NSEvent.mouseLocation) else { return }
 
-        let point = PanelGeometry.localPoint(NSEvent.mouseLocation, window: panel.frame)
+        guard let interface = currentLayout?.tiles.interface else { return }
+        let point = interface.canvasPoint(PanelGeometry.localPoint(NSEvent.mouseLocation, window: panel.frame))
         let now = ProcessInfo.processInfo.systemUptime
         let previous = trail?.point ?? point
         if hover.drilldown == nil || hover.active.flatMap({ currentLayout?.drilldownPosition(beside: $0.flyoutX) }) != nil {
@@ -1148,7 +1275,9 @@ final class PanelController {
         }
         localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
             guard let self, event.window === self.panel else { return event }
-            let point = CGPoint(x: event.locationInWindow.x, y: self.panel.frame.height - event.locationInWindow.y)
+            guard let interface = self.currentLayout?.tiles.interface else { return event }
+            let point = interface.canvasPoint(CGPoint(x: event.locationInWindow.x,
+                                                       y: self.panel.frame.height - event.locationInWindow.y))
             let frames = [self.hover.panelFrame, self.hover.flyoutFrame, self.hover.drilldownFrame].compactMap { $0 }
             if !frames.contains(where: { $0.contains(point) }) { self.close(); return nil }
             return event
@@ -1171,6 +1300,10 @@ final class PanelController {
         closeOn(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification, nil)
         // Another app took the keyboard, as with ⌘Tab. Glass without focus would turn grey.
         closeOn(NotificationCenter.default, NSWindow.didResignKeyNotification, panel)
+        // Undocking can leave a nonactivating key panel on a removed screen.
+        // Dismiss it so Return and other typing return to the underlying app.
+        closeOn(NotificationCenter.default, NSApplication.didChangeScreenParametersNotification, nil)
+        closeOn(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification, nil)
     }
 
     private func removeMonitors() {
@@ -1194,6 +1327,7 @@ final class PanelController {
 @MainActor
 final class HUDController {
     private final class Levels: ObservableObject {
+        @Published var interface = DeckInterface()
         @Published var symbol = "sun.max.fill"
         @Published var value = 0.0
         @Published var title: String?
@@ -1212,26 +1346,33 @@ final class HUDController {
                 VStack(alignment: .leading, spacing: 6) {
                     if let title = levels.title {
                         Text(title)
-                            .font(.system(size: 12, weight: .medium))
+                            .deckFont(size: 12, weight: .medium)
                             .foregroundStyle(theme.primary)
                             .lineLimit(1)
                     }
                     DeckBar(value: levels.value, height: 6)
                 }
                 Text(Format.percent(levels.value))
-                    .font(.system(size: 12))
+                    .deckFont(size: 12)
                     .monospacedDigit()
                     .foregroundStyle(theme.secondary)
-                    .frame(width: 36, alignment: .trailing)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(minWidth: 36, alignment: .trailing)
             }
             .padding(.horizontal, 16)
             .frame(width: HUDController.size.width, height: HUDController.size.height)
             .background(DeckCardBackground())
             .padding(PanelGeometry.margin)
+            .scaledWindow(levels.interface, size: HUDController.windowSize(levels.interface))
         }
     }
 
     fileprivate static let size = CGSize(width: 290, height: 62)
+
+    static func windowSize(_ interface: DeckInterface) -> CGSize {
+        CGSize(width: interface.points(size.width + 2 * PanelGeometry.margin),
+               height: interface.points(size.height + 2 * PanelGeometry.margin))
+    }
 
     private let levels = Levels()
     private lazy var panel: NSPanel = {
@@ -1252,10 +1393,11 @@ final class HUDController {
         // On the screen in use, which for a key press is the one with the pointer.
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         let visible = screen?.visibleFrame ?? .zero
-        let margin = PanelGeometry.margin
-        let width = Self.size.width + margin * 2
-        let height = Self.size.height + margin * 2
-        panel.setFrame(NSRect(x: visible.maxX - width - 2, y: visible.maxY - height - 2, width: width, height: height), display: true)
+        let interface = DeckInterface(defaults: .standard)
+        if levels.interface != interface { levels.interface = interface }
+        let size = Self.windowSize(interface)
+        let origin = CGPoint(x: visible.maxX - size.width - 2, y: visible.maxY - size.height - 2)
+        panel.setFrame(NSRect(origin: origin, size: size), display: true)
         panel.orderFrontRegardless()
 
         hideWork?.cancel()

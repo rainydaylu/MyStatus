@@ -11,6 +11,7 @@ final class StatusBarController {
     private let panel: PanelController
     private let openSettings: () -> Void
     private var items: [String: ManagedItem] = [:]
+    private var shortcuts: [String: DeckMenuBarItem] = [:]
     private var fallback: NSStatusItem?
     private var cancellable: AnyCancellable?
 
@@ -63,7 +64,24 @@ final class StatusBarController {
 
     func sync() {
         let sources = manager.activePlugins.compactMap { plugin -> (String, DeckMenuBarItem)? in
-            plugin.menuBarItem.map { (plugin.manifest.id, $0) }
+            let id = plugin.manifest.id
+            if id == StatsPillPlugin.id || id == TrioIconPlugin.id {
+                return plugin.menuBarItem.map { (id, $0) }
+            }
+            guard manager.showsStatusItem(plugin) else { return nil }
+            if let native = plugin.menuBarItem {
+                shortcuts[id] = nil
+                return (id, native)
+            }
+            if let shortcut = shortcuts[id] { return (id, shortcut) }
+            let name = DeckL(plugin.manifest.name)
+            let image = NSImage(systemSymbolName: plugin.manifest.symbol, accessibilityDescription: name)
+                ?? NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: name)
+            image?.isTemplate = true
+            let shortcut = DeckMenuBarItem(image: image)
+            shortcut.accessibilityLabel = name
+            shortcuts[id] = shortcut
+            return (id, shortcut)
         }
         let wanted = StatusBarGroup.groups(sources)
 
@@ -78,7 +96,7 @@ final class StatusBarController {
             bind(group.models, to: managed)
         }
 
-        if wanted.isEmpty {
+        if !wanted.contains(where: { shortcuts[$0.id] == nil && $0.models.first?.menuProvider == nil }) {
             if fallback == nil { fallback = makeFallback() }
         } else if let existing = fallback {
             NSStatusBar.system.removeStatusItem(existing)
@@ -126,6 +144,10 @@ final class StatusBarController {
         } else {
             managed.statusItem.menu = nil
             configure(managed.statusItem)
+            if models.count == 1, let label = models[0].accessibilityLabel {
+                managed.statusItem.button?.setAccessibilityLabel(label)
+                managed.statusItem.button?.toolTip = label
+            }
         }
         for (index, model) in models.enumerated() {
             let sourceID = ObjectIdentifier(model)
@@ -166,6 +188,9 @@ final class StatusBarController {
         if NSApp.currentEvent?.type == .rightMouseUp {
             panel.close()
             showMenu(from: sender)
+        } else if let id = items.first(where: { $0.value.statusItem.button === sender })?.key, shortcuts[id] != nil {
+            panel.close()
+            manager.openStatusShortcut(id)
         } else { panel.toggle(from: sender) }
     }
 

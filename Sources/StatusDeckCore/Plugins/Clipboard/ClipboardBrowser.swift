@@ -6,13 +6,27 @@ import StatusDeckKit
 import SwiftUI
 
 struct ClipboardWindowPlacement: Equatable {
+    var interface = DeckInterface()
     var shelf: CGRect = .zero
     var preview: CGRect?
     var window: CGRect { (preview.map { shelf.union($0) } ?? shelf).integral }
 
     func localFrame(_ screenFrame: CGRect) -> CGRect {
-        CGRect(x: screenFrame.minX - window.minX, y: window.maxY - screenFrame.maxY,
-               width: screenFrame.width, height: screenFrame.height)
+        interface.canvasRect(CGRect(x: screenFrame.minX - window.minX, y: window.maxY - screenFrame.maxY,
+                                    width: screenFrame.width, height: screenFrame.height))
+    }
+
+    static func shelfFrame(visible: CGRect, interface: DeckInterface) -> CGRect {
+        let area = visible.insetBy(dx: 8, dy: 8)
+        let width = min(interface.points(400), area.width)
+        let height = min(interface.points(area.height).rounded(), area.height)
+        return CGRect(x: area.maxX - width, y: area.maxY - height, width: width, height: height)
+    }
+
+    func previewFrame(visible: CGRect) -> CGRect {
+        let frame = ClipboardPreviewLayout.frame(beside: interface.canvasRect(shelf),
+                                                 visible: interface.canvasRect(visible))
+        return interface.screenRect(frame)
     }
 }
 
@@ -44,8 +58,8 @@ private struct ClipboardWindowView: View {
                     .offset(x: preview.minX, y: preview.minY)
             }
         }
-        .frame(width: placement.window.width, height: placement.window.height, alignment: .topLeading)
         .modifier(MenuPanelPalette())
+        .scaledWindow(placement.interface, size: placement.window.size)
     }
 }
 
@@ -57,6 +71,8 @@ final class ClipboardBrowserController {
     private var panel: FloatingPanel?
     private var keyMonitor: Any?
     private var clickMonitor: Any?
+    private var closeObservers: [NSObjectProtocol] = []
+    private let notificationCenter: NotificationCenter
     private var pasteTarget: NSRunningApplication?
     private let windowState = ClipboardWindowState()
     private let detail = ClipboardDetailModel()
@@ -66,8 +82,9 @@ final class ClipboardBrowserController {
     private var directTouchTap: DirectTouchTapTarget?
     private var doubleTap: DirectTouchTapTarget?
 
-    init(model: ClipboardModel) {
+    init(model: ClipboardModel, notificationCenter: NotificationCenter = .default) {
         self.model = model
+        self.notificationCenter = notificationCenter
         model.onPreviewChanged = { [weak self] in self?.updatePreview() }
     }
 
@@ -80,7 +97,7 @@ final class ClipboardBrowserController {
         isOpen ? close() : show()
     }
 
-    func show() {
+    func show(interface: DeckInterface = DeckInterface(defaults: .standard)) {
         if isOpen { return }
         pasteTarget = NSWorkspace.shared.frontmostApplication
         if panel == nil { panel = FloatingPanel() }
@@ -98,10 +115,8 @@ final class ClipboardBrowserController {
 
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         guard let visible = screen?.visibleFrame else { return }
-        let size = NSSize(width: min(400, visible.width - 16), height: visible.height - 16)
-        let shelf = NSRect(x: visible.maxX - size.width - 8, y: visible.maxY - size.height - 8,
-                           width: size.width, height: size.height)
-        windowState.placement = ClipboardWindowPlacement(shelf: shelf)
+        let shelf = ClipboardWindowPlacement.shelfFrame(visible: visible, interface: interface)
+        windowState.placement = ClipboardWindowPlacement(interface: interface, shelf: shelf)
         panel.setFrame(shelf, display: true)
         let view = DeckThemeRoot {
             ClipboardWindowView(state: windowState, model: model, detail: detail, canPaste: canPaste,
@@ -158,7 +173,8 @@ final class ClipboardBrowserController {
 
     private func item(atScreenPoint pointer: CGPoint) -> ClipboardItem? {
         guard shelfFrame.contains(pointer) else { return nil }
-        return item(at: CGPoint(x: pointer.x - shelfFrame.minX, y: shelfFrame.maxY - pointer.y))
+        let local = CGPoint(x: pointer.x - shelfFrame.minX, y: shelfFrame.maxY - pointer.y)
+        return item(at: windowState.placement.interface.canvasPoint(local))
     }
 
     private func startPointerTracking() {
@@ -203,7 +219,7 @@ final class ClipboardBrowserController {
             return
         }
         guard let visible = (panel.screen ?? NSScreen.screens.first { $0.frame.intersects(panel.frame) } ?? NSScreen.main)?.visibleFrame else { return }
-        setPreviewFrame(ClipboardPreviewLayout.frame(beside: shelfFrame, visible: visible))
+        setPreviewFrame(windowState.placement.previewFrame(visible: visible))
         guard displayedItem != item else { return }
         displayedItem = item
         detail.document = nil
@@ -233,6 +249,12 @@ final class ClipboardBrowserController {
                 self.close()
             }
         }
+        for (name, object) in [(NSApplication.didChangeScreenParametersNotification, nil),
+                               (NSWindow.didResignKeyNotification, panel as AnyObject?)] {
+            closeObservers.append(notificationCenter.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.close() }
+            })
+        }
     }
 
     private func removeMonitors() {
@@ -240,6 +262,8 @@ final class ClipboardBrowserController {
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         keyMonitor = nil
         clickMonitor = nil
+        for observer in closeObservers { notificationCenter.removeObserver(observer) }
+        closeObservers.removeAll()
     }
 
     private var canPaste: Bool {

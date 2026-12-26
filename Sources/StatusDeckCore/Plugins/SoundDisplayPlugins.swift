@@ -23,11 +23,13 @@ final class SoundPlugin: BuiltInPlugin {
 
     override func didActivate() {
         services.audio.refreshDevices()
+        if !services.isDryRun { services.audio.startClamshellRouting() }
         services.displays.refreshIfStale()
         services.sound.managesEngine = true
     }
 
     override func willDeactivate() {
+        services.audio.stopClamshellRouting()
         services.sound.managesEngine = false
         services.audio.poller.set(owner: manifest.id, interval: nil)
         signalPoller.set(owner: manifest.id, interval: nil)
@@ -83,7 +85,7 @@ private struct SoundRow: View {
                 )
             } else {
                 Text(DeckL("这个设备不能调节音量（需要 macOS 14.2 或更高版本）"))
-                    .font(.system(size: 11))
+                    .deckFont(size: 11)
                     .foregroundStyle(theme.secondary)
             }
             SoftwareVolumeStatus(model: model)
@@ -99,13 +101,13 @@ private struct PanelLevelTitle: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .deckFont(size: 13, weight: .semibold)
                 .foregroundStyle(theme.primary)
                 .layoutPriority(1)
             Spacer(minLength: 0)
             if let value {
                 Text(value)
-                    .font(.system(size: 10.5, weight: .medium))
+                    .deckFont(size: 10.5, weight: .medium)
                     .foregroundStyle(theme.secondary)
                     .lineLimit(1)
             }
@@ -178,7 +180,7 @@ private struct SoftwareVolumeStatus: View {
                 DeckInset {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(DeckL("需要允许 MyStatus 录制系统音频才能调节这个设备的音量。声音不会被录制或保存。"))
-                            .font(.system(size: 11))
+                            .deckFont(size: 11)
                             .foregroundStyle(theme.warning)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 12) {
@@ -192,7 +194,7 @@ private struct SoftwareVolumeStatus: View {
                 DeckInset {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(DeckLF("软件音量没有启动：%@", "Software volume did not start: %@", message))
-                            .font(.system(size: 11))
+                            .deckFont(size: 11)
                             .foregroundStyle(theme.warning)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack {
@@ -209,7 +211,7 @@ private struct SoftwareVolumeStatus: View {
 
     private func caption(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 10.5))
+            .deckFont(size: 10.5)
             .foregroundStyle(theme.secondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 2)
@@ -220,7 +222,7 @@ private struct SoundDetail: View {
     @ObservedObject var model: SoundModel
 
     var body: some View {
-        VStack(spacing: DeckTheme.cardSpacing) {
+        PanelCardStack {
             DeckCard {
                 VStack(alignment: .leading, spacing: 5) {
                     DeckTitle(DeckL("输出"))
@@ -358,7 +360,7 @@ private struct SoundSettings: View {
             ForEach(VolumeRoutePreference.allCases, id: \.self) { Text($0.title).tag($0) }
         }
         Text(DeckL("“自动”会先试 DDC。如果显示器没有响应，就改用软件音量。"))
-            .font(.footnote)
+            .deckFont(.footnote)
             .foregroundStyle(.secondary)
         Button(DeckL("重新检测显示器的 DDC 音量")) { model.displays.resetVolumeCheck() }
         VirtualAudioModeSettings(software: model.software)
@@ -377,7 +379,7 @@ private struct VirtualAudioModeSettings: View {
             .disabled(software.driverInstaller.isInstalling)
             VirtualAudioInstallation(installer: software.driverInstaller)
             if let error = software.modeError {
-                Text(error).font(.footnote).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                Text(error).deckFont(.footnote).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.top, 8)
@@ -390,16 +392,16 @@ private struct VirtualAudioInstallation: View {
         VStack(alignment: .leading, spacing: 8) {
             if installer.isReady {
                 Text(DeckL("虚拟声卡已安装 · 实验模式", "Virtual audio installed · Experimental"))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .deckFont(.footnote).foregroundStyle(.secondary)
             } else {
                 Button(installer.isInstalling ? DeckL("正在安装…", "Installing…") : DeckL("安装虚拟声卡…", "Install virtual audio…")) {
                     installer.install()
                 }
                 .disabled(installer.isInstalling)
                 Text(DeckL("需要管理员授权，安装时声音会短暂中断。原系统音频方式可随时切回。", "Administrator approval is required. Audio briefly stops during installation. You can switch back to System audio at any time."))
-                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .deckFont(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            if let error = installer.error { Text(error).font(.footnote).foregroundStyle(.orange) }
+            if let error = installer.error { Text(error).deckFont(.footnote).foregroundStyle(.orange) }
         }
         .onAppear { installer.refresh() }
     }
@@ -456,11 +458,11 @@ private struct DisplayBrightnessSettings: View {
                 Text(DeckL("自动（优先硬件 DDC）", "Automatic (prefer hardware DDC)")).tag(false)
                 Text(DeckL("软件调暗", "Software dimming")).tag(true)
             }
-            Text(display.kindLabel).font(.caption).foregroundStyle(.secondary)
+            Text(display.kindLabel).deckFont(.caption).foregroundStyle(.secondary)
         }
         Button(DeckL("重新检测亮度硬件", "Retry brightness hardware")) { displays.retryBrightnessHardware() }
             .disabled(displays.isReading)
-        if let status = displays.brightnessStatus { Text(status).font(.footnote).foregroundStyle(.secondary) }
+        if let status = displays.brightnessStatus { Text(status).deckFont(.footnote).foregroundStyle(.secondary) }
     }
 }
 
@@ -489,10 +491,10 @@ private struct DisplayDetail: View {
     @Environment(\.deckTheme) private var theme
 
     var body: some View {
-        VStack(spacing: DeckTheme.cardSpacing) {
+        PanelCardStack {
             if displays.displays.isEmpty {
                 DeckCard {
-                    Text(DeckL("没有检测到显示器")).font(.system(size: 13)).foregroundStyle(theme.secondary)
+                    Text(DeckL("没有检测到显示器")).deckFont(size: 13).foregroundStyle(theme.secondary)
                 }
             }
             ForEach(displays.displays) { display in
@@ -527,7 +529,7 @@ private struct DisplayDetail: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11))
+            .deckFont(size: 11)
             .foregroundStyle(theme.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -538,13 +540,14 @@ private struct DisplayDetail: View {
 final class MediaKeysPlugin: BuiltInPlugin {
     private let keys = MediaKeyController()
     private var activeCancellable: AnyCancellable?
+    private var routingCancellable: AnyCancellable?
     private var brightnessHotKeys: [any DeckHotKeyToken] = []
 
     init(services: SharedServices) {
         super.init(manifest: PluginManifest(
             id: "com.statusdeck.mediakeys",
             name: "键盘亮度和音量键",
-            summary: "F1、F2 调外接显示器亮度，F10、F11、F12 调显示器音量。内建屏和普通扬声器仍由系统处理，没有外接显示器时不受影响。",
+            summary: "F1、F2 默认调节鼠标所在显示器的亮度，F10、F11、F12 调显示器音量。内建屏和普通扬声器仍由系统处理。",
             symbol: "keyboard",
             category: .control,
             sortOrder: 120,
@@ -561,6 +564,21 @@ final class MediaKeysPlugin: BuiltInPlugin {
             guard let self else { return false }
             return MediaKeyRouting.needsHardwareBrightnessListener(for: self.services.displays.displays)
         }
+        keys.routingSnapshot = { [weak self] in
+            guard let self else { return MediaKeyTapRouting() }
+            return MediaKeyTapRouting(displays: self.services.displays.displays.map {
+                .init(id: $0.id, bounds: CGDisplayBounds($0.id), builtIn: $0.isBuiltIn, apple: $0.kind == .apple)
+            }, preferExternal: BrightnessKeyPreference.prefersExternal(),
+               standardKeys: UserDefaults.standard.object(forKey: "keys.standardFKeys") as? Bool ?? true,
+               volume: MediaKeyRouting.takesVolume(route: self.services.sound.route,
+                                                   softwareEngineRuns: self.services.sound.managesEngine))
+        }
+        routingCancellable = Publishers.MergeMany([
+            services.displays.objectWillChange.eraseToAnyPublisher(),
+            services.sound.objectWillChange.eraseToAnyPublisher(),
+            NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).map { _ in () }.eraseToAnyPublisher(),
+            NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).map { _ in () }.eraseToAnyPublisher()
+        ]).receive(on: DispatchQueue.main).sink { [weak self] in self?.keys.refreshRouting() }
         activeCancellable = keys.$isActive
             .removeDuplicates()
             .dropFirst()
@@ -576,9 +594,11 @@ final class MediaKeysPlugin: BuiltInPlugin {
 
     override func willDeactivate() {
         activeCancellable = nil
+        routingCancellable = nil
         brightnessHotKeys.removeAll()
         keys.stop()
         keys.handler = nil
+        keys.routingSnapshot = nil
     }
 
     /// Only there while something is missing, right below the sliders the keys drive.
@@ -666,7 +686,7 @@ private struct MediaKeysNotice: View {
         VStack(alignment: .leading, spacing: 6) {
             DeckTitle(DeckL("键盘按键"))
             Text(DeckL("要用 F1、F2 和 F10–F12 控制显示器，请在“辅助功能”里打开 MyStatus。打开后马上生效。"))
-                .font(.system(size: 12))
+                .deckFont(size: 12)
                 .foregroundStyle(theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -686,21 +706,21 @@ private struct MediaKeysSettings: View {
     @State private var backupResult: Bool?
     @AppStorage("keys.backupBrightness") private var backupBrightness = false
     @AppStorage("keys.standardFKeys") private var standardFKeys = true
-    @AppStorage("keys.preferExternal") private var preferExternal = true
+    @AppStorage(BrightnessKeyPreference.key) private var preferExternal = BrightnessKeyPreference.defaultPreferExternal
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Toggle(DeckL("单按 F1 / F2 调节亮度", "Adjust brightness with F1 / F2"), isOn: $standardFKeys)
                 .onChange(of: standardFKeys) { _ in reconnect() }
             Text(DeckL("按住 Fn 时，F1 / F2 保留系统或应用的原有功能。", "With Fn held, F1 / F2 keep their usual system or app actions."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .deckFont(.footnote).foregroundStyle(.secondary)
             switch keys.hardwareBrightnessState {
             case .listening:
                 Text(DeckL("外接屏硬件亮度键监听已启用。", "Hardware brightness key listener is active."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .deckFont(.footnote).foregroundStyle(.secondary)
             case .permissionNeeded:
                 Text(DeckL("监听外接屏的硬件亮度键需要「输入监控」。", "Hardware brightness keys for external displays need Input Monitoring."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .deckFont(.footnote).foregroundStyle(.secondary)
                 Button(DeckL("打开输入监控", "Open Input Monitoring")) {
                     BrightnessHIDMonitor.requestAccess()
                     SystemSettings.open(.inputMonitoring)
@@ -708,7 +728,7 @@ private struct MediaKeysSettings: View {
             case .unavailable(let code):
                 Text(DeckL("无法启动硬件亮度键监听。", "Could not start the hardware brightness key listener.")
                      + (code.map { String(format: " (0x%08X)", UInt32(bitPattern: $0)) } ?? ""))
-                    .font(.footnote).foregroundStyle(.orange)
+                    .deckFont(.footnote).foregroundStyle(.orange)
             case .inactive:
                 EmptyView()
             }
@@ -716,11 +736,11 @@ private struct MediaKeysSettings: View {
                 .onChange(of: backupBrightness) { enabled in backupResult = setBackupKeys(enabled) }
             if backupBrightness && !(backupResult ?? backupAvailable) {
                 Text(DeckL("备用按键被其他应用占用。", "Another app is using the backup shortcuts."))
-                    .font(.footnote).foregroundStyle(.orange)
+                    .deckFont(.footnote).foregroundStyle(.orange)
             }
             Toggle(DeckL("优先调整外接显示器", "Prefer an external display"), isOn: $preferExternal)
-            Text(DeckL("鼠标在外接屏时调该屏；在内建屏时调第一台外接屏。关闭此项则始终跟随鼠标。", "Adjust the external display under the pointer, or the first external display when the pointer is on the built-in screen. Turn this off to always follow the pointer."))
-                .font(.footnote).foregroundStyle(.secondary)
+            Text(DeckL("F1 / F2 默认调节鼠标所在显示器的亮度。开启此项后，鼠标在内建屏时会优先调节外接显示器。", "F1 / F2 adjust the display under the pointer by default. Enable this option to prefer an external display when the pointer is on the built-in screen."))
+                .deckFont(.footnote).foregroundStyle(.secondary)
             HStack {
                 Text(keys.pausedForDebugger
                      ? DeckL("已连接调试器，暂停按键接管", "Debugger attached; keyboard interception paused")
@@ -734,7 +754,7 @@ private struct MediaKeysSettings: View {
             }
             if let last = keys.lastBrightnessKey {
                 Text(DeckL("最近亮度按键：", "Last brightness key: ") + last)
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .deckFont(.footnote).foregroundStyle(.secondary)
             }
             if let target = displays.brightnessKeyTarget() {
                 LabeledContent(DeckL("当前目标", "Current display"), value: target.name + " · " + target.kindLabel)
@@ -745,10 +765,10 @@ private struct MediaKeysSettings: View {
                 }
             }
             if let status = displays.brightnessStatus {
-                Text(status).font(.footnote).foregroundStyle(.secondary)
+                Text(status).deckFont(.footnote).foregroundStyle(.secondary)
             }
             Text(DeckL("按住 ⌥⇧ 再按键，可以小幅调节。"))
-                .font(.footnote)
+                .deckFont(.footnote)
                 .foregroundStyle(.secondary)
         }
     }

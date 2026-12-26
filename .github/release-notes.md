@@ -1,31 +1,29 @@
-## 更新内容
+## MyStatus 1.4.8 · Build 94
 
-- **两个紧邻的菜单栏按钮**：主图标与网速共用一个按钮；标志灯光使用独立原生按钮，单击直接打开灯光菜单。
-- **灯光快捷控制**：默认显示灯光入口，可开关灯光、切换全部八种方案或打开详细设置。灯泡表示开关设置，右下角小图标表示当前方案。
-- **更清晰的菜单栏图标**：采用原生字号与 1×、2×、3× 位图，避免低分辨率缓存被拉伸；网速读数去掉胶囊底色。
-- **调试时的按键保护**：已安装应用与未打包调试程序共用单实例保护；连接调试器时暂停全局按键接管，避免断点阻塞监听。需要专门调试这些按键时可传入 `--allow-debug-key-events`。
-- **可选虚拟声卡模式（实验性）**：在“设置 → 声音 → 软件音量模式”中切换，原有系统音频方式保留。当前虚拟模式支持 48 kHz 双声道；已在一台 macOS 27 Mac 上验证声音转发，并确认软件音量的 MyStatus 系统录音提示消失。
+### 更新内容
 
-虚拟声卡需要单独点击安装并完成管理员授权，安装时音频会短暂中断。驱动采用临时签名，尚未公证；音乐律动等其他功能仍可能单独使用系统音频。未安装驱动时可继续使用原有系统音频模式。
+- **紧凑程度和窗口大小可独立调节。** 在「编辑控制 → 偏好设置 → 界面」中将紧凑程度调到 50%–100%，或将窗口大小调到 50%–125%。文字、图标和控件随窗口等比缩放，设置窗口保持原尺寸。紧凑布局采用更圆润的卡片和更轻的阴影，100% 保留原有样式。
+- **五种卡片支持半格和一格。** Wi-Fi、蓝牙、输入法、电池和侧边栏剪贴板可分别设置宽度。相邻半格自动并排。剪贴板默认一格，半格显示图标、记录数量及暂停状态。点击卡片或悬停都可查看详情。
+- **菜单栏读数可单独选择。** 在各栏目设置中选择是否显示 CPU、内存、网速等读数。剪贴板可直接从菜单栏打开。
+- **亮度键默认跟随指针。** F1 和 F2 调节指针所在的屏幕，保留外接显示器优先选项。媒体键处理已移至独立线程，减少界面繁忙时对键盘输入的影响。
+- **改善合盖时的音频切换。** 合盖连接外接显示器时，声音插件可将内建扬声器切换到可用的外部输出，并保留已选用的耳机或外部设备。
 
-## Changes
+### What's new
 
-- Use two nearby native menu bar buttons for the main controls and logo light. Clicking the bulb opens its native menu directly.
-- Switch between all eight light modes, toggle power, or open detailed settings. A filled/outlined bulb shows the power setting and a corner badge identifies the selected mode.
-- Render icons at native 1×, 2× and 3× scales, avoid stretched low-resolution caches, and remove the network readout background.
-- Share a single-instance guard across installed and debug launches. Pause keyboard interception while a debugger is attached; `--allow-debug-key-events` enables deliberate key testing.
-- Retain system-audio software volume and add an optional experimental output-only virtual audio driver, currently stereo at 48 kHz. Sound forwarding and removal of the software-volume recording indicator were verified on one macOS 27 Mac.
+- **Adjust spacing and window size independently.** Open **Edit Controls → Preferences → Interface**. Spacing ranges from 50% to 100%, with rounder compact cards and lighter shadows. At 100%, the original layout stays intact. Window size scales text, icons and controls together from 50% to 125% while keeping Settings at its original size.
+- **Choose half or full width** for Wi-Fi, Bluetooth, Input source, Battery and Clipboard sidebar. Adjacent half-width cards share a row. Clipboard keeps its full-width default and shows its icon, item count and pause status in half-width mode. Hover or click to open details.
+- **Choose menu bar readings** for individual sections, including CPU, memory and network speed. A clipboard shortcut opens history directly.
+- **F1 and F2 follow the pointer** by default. The option to prioritize an external display remains available. Media key handling now runs on a separate thread to keep typing responsive when the interface is busy.
+- **Closed-lid audio routing.** When a MacBook is connected to an external display with the lid closed, the Sound plug-in can switch from the built-in speakers to an available external output. It preserves an existing headphone or external output selection.
 
-The optional driver requires administrator authorization and briefly interrupts audio during installation. It is temporarily signed and not notarized. Other features, including music-responsive lighting, may still use system audio.
+### 下载与安装 / Downloads
 
-## Validation
+| 文件 / File | 用途 / Purpose |
+| --- | --- |
+| [MyStatus-1.4.8.zip](https://github.com/rainydaylu/MyStatus/releases/download/v1.4.8/MyStatus-1.4.8.zip) | Mac 应用 / Mac app |
+| [MyStatus-1.4.8-source.zip](https://github.com/rainydaylu/MyStatus/releases/download/v1.4.8/MyStatus-1.4.8-source.zip) | 源码 / Source |
+| [MyStatus-1.4.8-SHA256SUMS.txt](https://github.com/rainydaylu/MyStatus/releases/download/v1.4.8/MyStatus-1.4.8-SHA256SUMS.txt) | SHA-256 校验值 / Checksums |
 
-267 main-app tests and 19 logo-light tests passed, including native-scale rendering and menu behavior. The installed build 86 executable matches the packaged ZIP; app signatures were verified. The published source build inputs match the locally tested application.
+适用于搭载 Apple 芯片、运行 macOS 13 或更高版本的 Mac。解压应用包，将 MyStatus.app 拖入「应用程序」。此版本使用本地临时签名，未经 Apple 公证。
 
-## Downloads
-
-- `MyStatus-1.4.0.zip`：安装包 / App archive（build 86）。
-- `MyStatus-1.4.0-source.zip`：完整源码 / Source archive。
-- `MyStatus-1.4.0-SHA256SUMS.txt`：SHA-256 校验值 / Checksums。
-
-Apple silicon · macOS 13 or later. Logo light requires compatible illuminated-logo hardware and macOS 14 or later; software volume requires macOS 14.2 or later. Liquid Glass requires macOS 26 or later. The app is signed ad hoc and is not notarized by Apple.
+Requires an Apple silicon Mac running macOS 13 or later. Unzip the app and move MyStatus.app to Applications. This build is ad hoc signed and has not been notarized by Apple.

@@ -98,16 +98,16 @@ final class MediaKeyController: ObservableObject {
     @Published private(set) var brightnessKeyCount = 0
     @Published private(set) var hardwareBrightnessState = BrightnessHIDMonitor.State.inactive
     var shouldObserveHardwareBrightness: (() -> Bool)?
+    var routingSnapshot: (() -> MediaKeyTapRouting)?
 
     private let hardware = BrightnessHIDMonitor()
     private var brightnessDelivery = BrightnessKeyDelivery()
     private var lastHardwarePress: [Key: (page: UInt32, time: UInt64)] = [:]
     private var hardwareGeneration = 0
-    private var quartzFnDown = false
 
     private var isFnDown: Bool {
         // A function-row event can set the Fn flag without a physical Fn press.
-        hardware.isFnDown || quartzFnDown || CGEventSource.keyState(.hidSystemState, key: CGKeyCode(kVK_Function))
+        hardware.isFnDown || CGEventSource.keyState(.hidSystemState, key: CGKeyCode(kVK_Function))
     }
 
     func handleBrightnessShortcut(_ key: Key) {
@@ -155,8 +155,8 @@ final class MediaKeyController: ObservableObject {
         lastBrightnessKey = "\(name) · \(source) · \(result) · #\(brightnessKeyCount)"
     }
 
-    private var taps: [CFMachPort] = []
-    private var sources: [CFRunLoopSource] = []
+    private var eventTap: MediaKeyEventTap?
+    private var tapGeneration = 0
     private var lastHandledEvent: (key: Key, down: Bool, timestamp: CGEventTimestamp)?
     private var trustTimer: Timer?
     private var handledKeys = Set<Int32>()
@@ -205,87 +205,51 @@ final class MediaKeyController: ObservableObject {
     }
 
     private func removeTaps() {
-        for tap in taps {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFMachPortInvalidate(tap)
-        }
-        for source in sources { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        taps.removeAll()
-        sources.removeAll()
+        tapGeneration += 1
+        eventTap?.stop()
+        eventTap = nil
         isActive = false
         handledKeys.removeAll()
         lastHandledEvent = nil
-        quartzFnDown = false
+    }
+
+    func refreshRouting() {
+        eventTap?.update(routingSnapshot?() ?? MediaKeyTapRouting())
     }
 
     private func restoreTaps() {
         let pause = KeyboardDebugSafety.shouldPause
         if pause != pausedForDebugger { pausedForDebugger = pause }
-        guard !pause else {
-            if !taps.isEmpty { removeTaps() }
+        guard !pause, Self.isTrusted else {
+            if eventTap != nil { removeTaps() }
             return
         }
-        guard Self.isTrusted else {
-            if !taps.isEmpty { removeTaps() }
-            return
-        }
-        if taps.contains(where: { !CFMachPortIsValid($0) }) { removeTaps() }
-        if taps.isEmpty {
-            // Capture ordinary F keys before system shortcuts, and keep a session
-            // tap for media events generated later by the keyboard driver. A handled
-            // event is consumed at its first tap, so it cannot change the level twice.
-            for location in [CGEventTapLocation.cghidEventTap, .cgSessionEventTap] {
-                createTap(at: location)
-            }
-        }
-        for tap in taps where !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
-        isActive = taps.contains { CGEvent.tapIsEnabled(tap: $0) }
-    }
-
-    private func createTap(at location: CGEventTapLocation) {
-        let mask = CGEventMask(1 << 14) | CGEventMask(1 << CGEventType.keyDown.rawValue)
-            | CGEventMask(1 << CGEventType.keyUp.rawValue) | CGEventMask(1 << CGEventType.flagsChanged.rawValue)
-        guard let port = CGEvent.tapCreate(
-            tap: location,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: mask,
-            callback: { _, type, event, context in
-                guard let context else { return Unmanaged.passUnretained(event) }
-                // Ordinary typing does not belong to this controller. Pass it
-                // through without touching AppKit or the media-key state.
-                if type == .keyDown || type == .keyUp {
-                    let code = event.getIntegerValueField(.keyboardEventKeycode)
-                    guard code == kVK_F1 || code == kVK_F2 else { return Unmanaged.passUnretained(event) }
+        if eventTap == nil {
+            let generation = tapGeneration
+            let tap = MediaKeyEventTap(routing: routingSnapshot?() ?? MediaKeyTapRouting(), eventHandler: { [weak self] type, event in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self, self.tapGeneration == generation, !self.pausedForDebugger else { return }
+                        _ = self.handle(type: type, event: event)
+                    }
                 }
-                let controller = Unmanaged<MediaKeyController>.fromOpaque(context).takeUnretainedValue()
-                return MainActor.assumeIsolated { controller.handle(type: type, event: event) }
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return }
-        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0) else {
-            CFMachPortInvalidate(port)
-            return
+            }, activeChanged: { [weak self] active in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self, self.tapGeneration == generation else { return }
+                        if self.isActive != active { self.isActive = active }
+                    }
+                }
+            })
+            eventTap = tap
+            tap.start()
+        } else {
+            refreshRouting()
+            eventTap?.restore()
         }
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: port, enable: true)
-        taps.append(port)
-        sources.append(source)
     }
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        // macOS switches a tap off if it ever runs slow, and it must be turned back on.
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            quartzFnDown = false
-            restoreTaps()
-            return Unmanaged.passUnretained(event)
-        }
-        if type == .flagsChanged {
-            if event.getIntegerValueField(.keyboardEventKeycode) == Int64(kVK_Function) {
-                quartzFnDown = event.flags.contains(.maskSecondaryFn)
-            }
-            return Unmanaged.passUnretained(event)
-        }
         guard let press = Self.decode(event) else {
             return Unmanaged.passUnretained(event)
         }
@@ -322,11 +286,11 @@ final class MediaKeyController: ObservableObject {
         return Unmanaged.passUnretained(event)
     }
 
-    private static var handlesStandardKeys: Bool {
+    nonisolated private static var handlesStandardKeys: Bool {
         UserDefaults.standard.object(forKey: "keys.standardFKeys") as? Bool ?? true
     }
 
-    static func standardBrightnessKey(keyCode: Int64, flags: CGEventFlags) -> Key? {
+    nonisolated static func standardBrightnessKey(keyCode: Int64, flags: CGEventFlags) -> Key? {
         guard handlesStandardKeys, flags.intersection([.maskCommand, .maskControl]).isEmpty else { return nil }
         switch Int(keyCode) {
         case kVK_F1: return .brightnessDown
@@ -335,7 +299,7 @@ final class MediaKeyController: ObservableObject {
         }
     }
 
-    static func decode(_ event: CGEvent) -> (key: Key, isKeyDown: Bool, isRepeat: Bool, isFineStep: Bool)? {
+    nonisolated static func decode(_ event: CGEvent) -> (key: Key, isKeyDown: Bool, isRepeat: Bool, isFineStep: Bool)? {
         if event.type == .keyDown || event.type == .keyUp {
             guard let key = standardBrightnessKey(keyCode: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags) else { return nil }
             return (key, event.type == .keyDown, event.getIntegerValueField(.keyboardEventAutorepeat) != 0, event.flags.contains([.maskAlternate, .maskShift]))
@@ -344,7 +308,7 @@ final class MediaKeyController: ObservableObject {
         return decodeSystemData(nsEvent.data1, modifiers: nsEvent.modifierFlags)
     }
 
-    static func decodeSystemData(_ data: Int, modifiers: NSEvent.ModifierFlags = []) -> (key: Key, isKeyDown: Bool, isRepeat: Bool, isFineStep: Bool)? {
+    nonisolated static func decodeSystemData(_ data: Int, modifiers: NSEvent.ModifierFlags = []) -> (key: Key, isKeyDown: Bool, isRepeat: Bool, isFineStep: Bool)? {
         let state = (data & 0x0000_FF00) >> 8
         guard state == 0x0A || state == 0x0B,
               let key = Key(rawValue: Int32((data & 0xFFFF_0000) >> 16)) else { return nil }

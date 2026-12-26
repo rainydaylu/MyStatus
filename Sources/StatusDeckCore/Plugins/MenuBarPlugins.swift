@@ -186,14 +186,16 @@ final class StatsPillPlugin: BuiltInPlugin {
     static let id = "com.statusdeck.statspill"
     private let item = DeckMenuBarItem()
     private var cancellable: AnyCancellable?
-    private let defaults = PluginDefaults(pluginID: "com.statusdeck.statspill")
+    private let defaults: PluginDefaults
     private var lastContent: StatusPillRenderer.Content?
+    private var selected = Set<StatsPillOption>()
 
-    init(services: SharedServices) {
+    init(services: SharedServices, store: UserDefaults = .standard) {
+        defaults = PluginDefaults(pluginID: Self.id, store: store)
         super.init(manifest: PluginManifest(
             id: Self.id,
             name: "菜单栏读数",
-            summary: "在菜单栏持续显示网络速度、CPU 和内存占用。",
+            summary: "选择在菜单栏显示的实时读数，也可以在各栏目中单独设置。",
             symbol: "gauge.with.dots.needle.33percent",
             category: .menuBar,
             enabledByDefault: true,
@@ -201,63 +203,139 @@ final class StatsPillPlugin: BuiltInPlugin {
         ), services: services)
     }
 
-    override var menuBarItem: DeckMenuBarItem? { item }
-
-    override var settingsView: AnyView? {
-        AnyView(StatsPillSettings(defaults: defaults) { [weak self] in self?.applyOptions() })
-    }
-
-    override func didActivate() {
-        applyOptions()
-        cancellable = services.store.$snapshot
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] snapshot in
-                MainActor.assumeIsolated { self?.redraw(snapshot) }
-            }
-    }
+    override var menuBarItem: DeckMenuBarItem? { selected.isEmpty ? nil : item }
+    override func didActivate() { applyOptions() }
 
     override func willDeactivate() {
         cancellable = nil
+        configurePollers(for: [])
+        selected.removeAll()
         lastContent = nil
+        item.image = nil
         services.store.sampler.removeInterest(owner: manifest.id)
     }
 
-    private var showsNetwork: Bool { StatsPillOption.network.isEnabled(in: defaults) }
-    private var showsCPU: Bool { StatsPillOption.cpu.isEnabled(in: defaults) }
-    private var showsMemory: Bool { StatsPillOption.memory.isEnabled(in: defaults) }
+    func enabled(_ option: StatsPillOption) -> Bool { option.isEnabled(in: defaults) }
 
-    private func applyOptions() {
-        var metrics: Metric = []
-        if showsNetwork { metrics.insert(.network) }
-        if showsCPU { metrics.insert(.cpu) }
-        if showsMemory { metrics.insert(.memory) }
-        services.store.sampler.setInterest(owner: manifest.id, always: metrics)
-        redraw(services.store.snapshot)
+    func set(_ option: StatsPillOption, enabled: Bool) {
+        defaults.set(enabled, forKey: option.rawValue)
+        if host != nil { applyOptions() }
     }
 
-    private func redraw(_ snapshot: SystemSnapshot) {
+    private func configurePollers(for next: Set<StatsPillOption>) {
+        // Do not even construct an unused service. Unsubscribe each owner separately.
+        let used = selected.union(next)
+        if used.contains(.wifi) { services.wifi.poller.set(owner: manifest.id, interval: next.contains(.wifi) ? 15 : nil) }
+        if used.contains(.bluetooth) { services.bluetooth.poller.set(owner: manifest.id, interval: next.contains(.bluetooth) ? 45 : nil) }
+        if used.contains(.sound) { services.audio.poller.set(owner: manifest.id, interval: next.contains(.sound) ? 2 : nil) }
+        if used.contains(.display) { services.displays.poller.set(owner: manifest.id, interval: next.contains(.display) ? 3 : nil) }
+        if next.contains(.display) || next.contains(.sound) { services.displays.refreshIfStale() }
+    }
+
+    private func applyOptions() {
+        cancellable = nil
+        let next = Set(StatsPillOption.allCases.filter { enabled($0) })
+        configurePollers(for: next)
+        selected = next
+        let metrics = selected.reduce(into: Metric()) { $0.formUnion($1.metric) }
+        services.store.sampler.setInterest(owner: manifest.id, always: metrics)
+        guard !selected.isEmpty else { lastContent = nil; item.image = nil; return }
+        var updates: [AnyPublisher<Void, Never>] = []
+        if !metrics.isEmpty { updates.append(services.store.$snapshot.map { _ in () }.eraseToAnyPublisher()) }
+        if selected.contains(.wifi) { updates.append(services.wifi.objectWillChange.eraseToAnyPublisher()) }
+        if selected.contains(.bluetooth) { updates.append(services.bluetooth.objectWillChange.eraseToAnyPublisher()) }
+        if selected.contains(.inputsource) { updates.append(services.inputSources.objectWillChange.eraseToAnyPublisher()) }
+        if selected.contains(.display) { updates.append(services.displays.objectWillChange.eraseToAnyPublisher()) }
+        if selected.contains(.sound) { updates.append(services.sound.objectWillChange.eraseToAnyPublisher()) }
+        cancellable = Publishers.MergeMany(updates).receive(on: DispatchQueue.main).sink { [weak self] _ in
+            MainActor.assumeIsolated { self?.redraw() }
+        }
+        redraw()
+    }
+
+    private func redraw() {
+        guard !selected.isEmpty else { return }
+        let snapshot = services.store.snapshot
+        let extras = StatsPillOption.allCases.filter { selected.contains($0) }.compactMap { column($0, snapshot) }
         let content = StatusPillRenderer.Content(
-            upload: showsNetwork ? Format.speed(snapshot.network.uploadBytesPerSecond) : nil,
-            download: showsNetwork ? Format.speed(snapshot.network.downloadBytesPerSecond) : nil,
-            cpu: showsCPU ? Format.percent(snapshot.cpu.total) : nil,
-            memory: showsMemory ? Format.percent(snapshot.memory.usedFraction) : nil
+            upload: selected.contains(.network) ? Format.speed(snapshot.network.uploadBytesPerSecond) : nil,
+            download: selected.contains(.network) ? Format.speed(snapshot.network.downloadBytesPerSecond) : nil,
+            cpu: selected.contains(.cpu) ? Format.percent(snapshot.cpu.total) : nil,
+            memory: selected.contains(.memory) ? Format.percent(snapshot.memory.usedFraction) : nil,
+            extras: extras
         )
         guard content != lastContent else { return }
         lastContent = content
         item.image = StatusPillRenderer.image(for: content)
     }
+
+    private func column(_ option: StatsPillOption, _ snapshot: SystemSnapshot) -> StatusPillRenderer.Column? {
+        switch option {
+        case .network, .cpu, .memory: return nil
+        case .wifi:
+            let wifi = services.wifi.state
+            return .init("Wi-Fi", !wifi.isPoweredOn ? "OFF" : (wifi.isAssociated ? "\(wifi.bars)/3" : "—"))
+        case .bluetooth:
+            let radio = services.bluetooth
+            switch radio.power {
+            case .on: return .init("BT", "\(radio.connected.count)")
+            case .off: return .init("BT", "OFF")
+            default: return .init("BT", "—")
+            }
+        case .inputsource:
+            let name = services.inputSources.sources.first(where: \.isCurrent)?.name ?? "—"
+            return .init("IME", String(name.prefix(3)), width: 34)
+        case .battery:
+            return .init("BAT", snapshot.battery.isPresent ? "\(snapshot.battery.percent)%" : "—")
+        case .display:
+            let display = services.displays.brightnessKeyTarget() ?? services.displays.displays.first
+            return .init("DISP", display.map { Format.percent($0.brightness) } ?? "—")
+        case .sound:
+            let sound = services.sound
+            return .init("VOL", sound.isMuted ? "0%" : (sound.volume.map { Format.percent($0) } ?? "—"))
+        case .disk: return .init("DISK", snapshot.disk.root.map { Format.percent($0.usedFraction) } ?? "—")
+        case .sensors:
+            let value = snapshot.sensors.average(.cpu).map { String(format: "%.0f°", $0) } ?? "—"
+            return .init("TEMP", value)
+        case .uptime:
+            let minutes = Int(snapshot.uptime / 60)
+            return .init("UP", minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h", width: 34)
+        }
+    }
 }
 
 enum StatsPillOption: String, CaseIterable, Identifiable {
-    case network, cpu, memory
+    case network, cpu, memory, wifi, bluetooth, inputsource, battery, display, sound, disk, sensors, uptime
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .network: DeckL("网络速度")
-        case .cpu: "CPU"
-        case .memory: DeckL("内存")
+        case .cpu: DeckL("CPU 占用", "CPU usage")
+        case .memory: DeckL("内存占用", "Memory usage")
+        case .wifi: DeckL("Wi-Fi 信号", "Wi-Fi signal")
+        case .bluetooth: DeckL("蓝牙连接数", "Connected Bluetooth devices")
+        case .inputsource: DeckL("输入法")
+        case .battery: DeckL("电池电量", "Battery level")
+        case .display: DeckL("显示器亮度", "Display brightness")
+        case .sound: DeckL("音量", "Volume")
+        case .disk: DeckL("系统盘占用", "System disk usage")
+        case .sensors: DeckL("CPU 温度", "CPU temperature")
+        case .uptime: DeckL("电脑开启时间")
+        }
+    }
+
+    var metric: Metric {
+        switch self {
+        case .network: .network
+        case .cpu: .cpu
+        case .memory: .memory
+        case .disk: .disk
+        case .sensors: .sensors
+        case .battery: .battery
+        case .uptime: .system
+        default: []
         }
     }
 
@@ -266,30 +344,26 @@ enum StatsPillOption: String, CaseIterable, Identifiable {
     }
 }
 
-private struct StatsPillSettings: View {
-    let defaults: PluginDefaults
-    let onChange: () -> Void
-
-    var body: some View {
-        ForEach(StatsPillOption.allCases) { option in
-            Toggle(option.title, isOn: Binding(
-                get: { option.isEnabled(in: defaults) },
-                set: {
-                    defaults.set($0, forKey: option.rawValue)
-                    onChange()
-                }
-            ))
-        }
-    }
-}
-
 /// Compact two-line readouts drawn directly on the system menu bar.
 enum StatusPillRenderer {
+    struct Column: Equatable {
+        let title: String
+        let text: String
+        let width: CGFloat
+
+        init(_ title: String, _ text: String, width: CGFloat = 30) {
+            self.title = title
+            self.text = text
+            self.width = width
+        }
+    }
+
     struct Content: Equatable {
         var upload: String?
         var download: String?
         var cpu: String?
         var memory: String?
+        var extras: [Column] = []
     }
 
     static func image(for content: Content) -> NSImage {
@@ -297,7 +371,7 @@ enum StatusPillRenderer {
         let speedWidth: CGFloat = content.upload == nil ? 0 : 52
         let cpuWidth: CGFloat = content.cpu == nil ? 0 : 26
         let memoryWidth: CGFloat = content.memory == nil ? 0 : 26
-        let columns = [speedWidth, cpuWidth, memoryWidth].filter { $0 > 0 }
+        let columns = [speedWidth, cpuWidth, memoryWidth].filter { $0 > 0 } + content.extras.map(\.width)
         let width = columns.reduce(0, +) + CGFloat(max(0, columns.count - 1)) * 5 + 14
 
         let size = NSSize(width: width, height: height)
@@ -322,6 +396,13 @@ enum StatusPillRenderer {
             if let memory = content.memory {
                 drawCentered("MEM", center: x + memoryWidth / 2, y: 12, font: small)
                 drawCentered(memory, center: x + memoryWidth / 2, y: 1.5, font: value)
+                x += memoryWidth + 5
+            }
+            for extra in content.extras {
+                let center = x + extra.width / 2
+                drawCentered(extra.title, center: center, y: 12, font: small)
+                drawCentered(extra.text, center: center, y: 1.5, font: value)
+                x += extra.width + 5
             }
             return true
         }

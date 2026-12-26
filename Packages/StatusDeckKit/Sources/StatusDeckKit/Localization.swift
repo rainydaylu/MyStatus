@@ -314,6 +314,7 @@ enum DeckTranslations {
     "内存压力、用量明细、分页、交换空间和占用最多的应用。": "Memory pressure, usage, paging, swap, and top memory consumers.",
     "各卷可用空间和实时读写速度。": "Available storage and live read/write rates.",
     "切换低电量模式时，每次都需要输入管理员密码。": "Changing Low Power Mode requires an administrator password.",
+    "选择在菜单栏显示的实时读数，也可以在各栏目中单独设置。": "Choose live readings here or in each section.",
     "在菜单栏持续显示网络速度、CPU 和内存占用。": "Show network speed, CPU, and memory usage in the menu bar.",
     "在面板里切换已启用的输入法。": "Switch enabled input sources from the panel.",
     "处理器占用、每核负载、频率、功耗和占用最高的应用。": "Processor usage, core load, frequency, power, and top CPU consumers.",

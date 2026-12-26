@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <em>v1.4.0 · Apple silicon Macs (M1 or newer) · macOS 13 or later</em>
+  <em>v1.4.8 · Apple silicon Macs (M1 or newer) · macOS 13 or later</em>
   <br>
   <a href="README.zh-CN.md">简体中文</a>
 </p>
@@ -78,7 +78,9 @@ The **Displays** and **Sound** sliders are available directly in the panel. Use 
 - **Displays.** Adjust the built-in screen or a compatible external monitor. Supported external displays can also expose a contrast slider. Available controls depend on your monitor and how it’s connected.
 - **Sound.** Switch output and input devices. MyStatus can also adjust the volume of compatible HDMI or DisplayPort audio outputs. If your monitor can’t accept volume commands, **Software Volume** is available for supported outputs on macOS 14.2 or later.
 - **Wi-Fi and Bluetooth.** Check connection status, Wi-Fi signal and channel, or battery levels for supported Bluetooth devices. To join a different Wi-Fi network, open **System Settings**.
-- **Keyboard controls.** The **Media keys** option lets you use the brightness keys for a supported external display and the volume keys for a supported output. macOS asks for Accessibility access when you enable keyboard control.
+- **Keyboard controls.** With **Media keys** enabled, F1 and F2 adjust the display under the pointer by default. You can still give an external display priority. The volume keys control the supported audio output. macOS asks for Accessibility access when you enable keyboard control.
+
+With the Sound plug-in enabled, closing a MacBook connected to an external display can switch audio from the built-in speakers to an available external output. MyStatus keeps an existing headphone or external output selection.
 
 In **Settings → Sound → Software volume mode**, choose **System audio** or the experimental **Virtual audio device**. The original system-audio mode is retained. Virtual mode uses an output-only driver to forward playback without a process tap; the current prototype supports stereo at 48 kHz. Installing the optional driver needs administrator authorization and briefly interrupts audio. The driver currently uses temporary signing and has not been notarized. Other features, such as music-responsive lighting, can still request system audio.
 
@@ -96,7 +98,14 @@ Clipboard history is stored locally in a user-only folder without encryption. Yo
 
 ## Make the panel yours
 
-Use **Edit Controls** to turn cards on or off and drag them into the order you want. The combined battery, Wi-Fi, and volume icon and live network speeds are on by default. CPU and memory readouts are off by default and can be enabled separately in the menu bar readout settings.
+Use **Edit Controls** to turn cards on or off and drag sections into the order you want. Open **Preferences → Interface** to adjust two independent sliders, then select **Preview panel** to see the result.
+
+- **Spacing** ranges from 50% to 100%. Lower values bring the cards closer together and adjust their corners and shadows. At 100%, the panel keeps its original layout.
+- **Window size** ranges from 50% to 125%. It scales the panel, details, clipboard windows and volume and brightness overlays, including text and icons. The settings window stays the same size.
+
+Select Wi-Fi, Bluetooth, Input source, Battery or Clipboard sidebar and set **Card width** to **Half** or **Full**. Adjacent half-width cards share a row. Clipboard defaults to full width. To pair it with Battery, set both cards to Half and move Battery to the end of Sections so it is the last unpaired card.
+
+Use **Show in menu bar** in each section or **Menu bar readings** to choose live readings independently of the main panel. Network speed is on by default. CPU and memory can be enabled separately. The clipboard shortcut opens your history directly.
 
 Menu bar speeds are drawn without a background capsule. The main status icon and readouts share one button; Logo light has a separate nearby button with a native mode menu. Its filled or outlined bulb indicates the power setting, and a lower-right badge identifies the selected mode. The light button appears by default when the plug-in is enabled and can be hidden in its settings.
 

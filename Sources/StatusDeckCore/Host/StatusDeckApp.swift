@@ -25,6 +25,10 @@ public enum StatusDeckApp {
             Diagnostics.runAudio(write: arguments.contains("--write"))
             return
         }
+        if arguments.contains("--diagnose-clamshell-audio") {
+            Diagnostics.runClamshellAudio()
+            return
+        }
         if arguments.contains("--diagnose-softvolume") {
             Diagnostics.runSoftwareVolume()
             return
@@ -50,10 +54,10 @@ public enum StatusDeckApp {
         // A renamed upgrade must replace the old process rather than silently exit
         // and leave its old keyboard handler running. Quit gracefully so software
         // audio returns its device before the new instance starts.
-        guard prepareSingleInstance(replacingRunningInstance: arguments.contains("--replace-running-instance")) else { return }
+        guard AppInstanceIdentity.isPreview || prepareSingleInstance(replacingRunningInstance: arguments.contains("--replace-running-instance")) else { return }
 
         // Recover an abandoned virtual default before constructing audio models.
-        if VirtualAudioDevice.isSelected,
+        if !AppInstanceIdentity.isPreview, VirtualAudioDevice.isSelected,
            let output = UserDefaults.standard.string(forKey: VirtualAudioDevice.targetKey) {
             VirtualAudioDevice.restore(output: output, system: UserDefaults.standard.string(forKey: VirtualAudioDevice.systemKey))
         }
@@ -72,9 +76,8 @@ public enum StatusDeckApp {
         // recognize the installed app and other unbundled MyStatus launches.
         let others = NSWorkspace.shared.runningApplications.filter { app in
             guard app.processIdentifier != getpid() else { return false }
-            return app.bundleIdentifier == "local.statusdeck.app"
+            return AppInstanceIdentity.belongsToMyStatus(bundleID: app.bundleIdentifier, executableName: app.executableURL?.lastPathComponent)
                 || (identifier != nil && app.bundleIdentifier == identifier)
-                || ["mystatus", "StatusDeck"].contains(app.executableURL?.lastPathComponent ?? "")
         }
         guard !others.isEmpty else { return acquireInstanceLock() }
         let here = Bundle.main.bundleURL.standardizedFileURL
@@ -286,7 +289,7 @@ private struct SettingsContainer: View {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let isPreview = Bundle.main.object(forInfoDictionaryKey: "StatusDeckPreview") as? Bool ?? false
+    private let isPreview = AppInstanceIdentity.isPreview
     private lazy var host = HostController(isDryRun: isPreview)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -411,7 +414,7 @@ final class SnapshotRenderer {
                                       series: [.init(title: DeckL("电量"), color: .blue, format: Format.percent)],
                                       values: { [Double($0.percent) / 100] }, maximum: 1, compact: true)
                 .padding(12).frame(width: DeckTheme.flyoutWidth + 24), scheme: scheme, name: "\(label)-battery-history-sample")
-            render(VStack(spacing: DeckTheme.cardSpacing) {
+            render(PanelCardStack {
                 DeckCard { BatteryChargeSummary(battery: batterySnapshot.battery) }
                 BatteryPowerFlowCard(snapshot: batterySnapshot)
                 BatteryHardwareEnergyCard(snapshot: batterySnapshot)
@@ -434,9 +437,10 @@ final class SnapshotRenderer {
                                         secondLabel: DeckL("写入"), first: 228_000, second: 7_100_000,
                                         history: transfer, floor: 128_000, expanded: false)
                 .padding(12).frame(width: DeckTheme.flyoutWidth + 24), scheme: scheme, name: "\(label)-disk-bars-sample")
-            let rows = PanelTileGrid(sections: sections, store: host.services.store, hover: PanelHoverModel(),
+            let rows = PanelTileGrid(tiles: PanelTileLayout(defaults: .standard), sections: sections,
+                                     store: host.services.store, hover: PanelHoverModel(),
                                      onOpenSettings: {}, onOpenDetail: { _ in })
-            render(rows.padding(12).frame(width: DeckTheme.panelWidth + 24), scheme: scheme, name: "\(label)-panel")
+            render(rows.padding(12), scheme: scheme, name: "\(label)-panel")
             for section in sections {
                 guard let detail = section.detail else { continue }
                 render(detail.padding(12).frame(width: DeckTheme.flyoutWidth + 24), scheme: scheme, name: "\(label)-\(section.id)")
@@ -455,7 +459,8 @@ final class SnapshotRenderer {
             .environment(\.deckUsesGlass, false)
             .background(scheme == .dark ? Color(white: 0.32) : Color(white: 0.84))
         let renderer = ImageRenderer(content: themed)
-        renderer.scale = 2
+        // Export the same window zoom at 2x resolution. Menu bar images keep their own scale.
+        renderer.scale = 2 * DeckInterface(defaults: .standard).scale
         guard let image = renderer.cgImage else { return }
         let rep = NSBitmapImageRep(cgImage: image)
         if let data = rep.representation(using: .png, properties: [:]) {

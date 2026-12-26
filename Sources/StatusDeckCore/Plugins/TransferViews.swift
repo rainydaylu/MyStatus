@@ -58,7 +58,7 @@ struct TransferActivityCard: View {
                     Text(Format.speed(chart.first.compactMap { $0 }.max() ?? 0)).foregroundStyle(theme.magenta)
                     Text(Format.speed(chart.second.compactMap { $0 }.max() ?? 0)).foregroundStyle(theme.accent)
                 }
-                .font(.caption.monospacedDigit())
+                .deckFont(.caption).monospacedDigit()
                 .foregroundStyle(theme.secondary)
             }
         }
@@ -85,7 +85,7 @@ private struct TransferHistoryGraph: View {
                 Spacer(minLength: 0)
                 Text(DeckL("独立刻度", "Separate scales")).foregroundStyle(theme.secondary)
             }
-            .font(.caption2)
+            .deckFont(.caption2)
             TransferRatePlot(upper: upper, lower: lower, floor: floor, history: history,
                              seconds: seconds, firstLabel: firstLabel, secondLabel: secondLabel,
                              pointer: pointer.map { CGPoint(x: $0.x, y: max(0, $0.y - 20)) })
@@ -94,7 +94,7 @@ private struct TransferHistoryGraph: View {
                 Spacer()
                 Text(DeckL("现在", "Now"))
             }
-            .font(.system(size: 9))
+            .deckFont(size: 9)
             .foregroundStyle(theme.secondary)
         }
     }
@@ -148,7 +148,8 @@ struct TransferRatePlot: View {
                     let value = index < 2 ? firstScale.maximum * (1 - Double(index) / 2)
                         : index == 2 ? 0 : secondScale.maximum * Double(index - 2) / 2
                     Text(Format.speed(value))
-                        .font(.system(size: 9).monospacedDigit())
+                        .deckFont(size: 9).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.8)
                         .foregroundStyle(index < 2 ? theme.magenta : index > 2 ? theme.accent : theme.secondary)
                         .frame(width: axisWidth, alignment: .trailing)
                         .position(x: axisWidth / 2, y: 6 + (proxy.size.height - 12) * CGFloat(index) / 4)
@@ -202,7 +203,7 @@ struct TransferRatePlot: View {
                     .frame(maxWidth: .infinity)
             }
         }
-        .font(.caption.monospacedDigit())
+        .deckFont(.caption).monospacedDigit()
         .padding(.horizontal, 7)
         .padding(.vertical, 5)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
@@ -270,14 +271,14 @@ struct ProcessTransferBlock: View {
                         column(Format.speed(row.first))
                         column(Format.speed(row.second))
                     }
-                    .font(.caption)
+                    .deckFont(.caption)
                 }
             }
         }
     }
 
     private func note(_ message: String) -> some View {
-        Text(message).font(.caption).foregroundStyle(theme.secondary)
+        Text(message).deckFont(.caption).foregroundStyle(theme.secondary)
     }
 
     private func column(_ value: String) -> some View {

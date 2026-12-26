@@ -43,7 +43,7 @@ struct PanelLayoutTests {
     @Test func compactRightCardPrefersRightAndFallsBackWhenThatSideCannotFit() {
         for (anchorX, fitsRight) in [(2000.0, true), (2990.0, false)] {
             let layout = PanelGeometry.layout(anchor: anchor(x: anchorX), visible: screen)
-            let width = PanelTileLayout.compactWidth
+            let width = PanelTileLayout().halfWidth
             let row = CGRect(x: layout.panelX + DeckTheme.panelWidth - width, y: 0, width: width, height: 65)
             let side = layout.flyoutPosition(for: row)
             #expect((side > layout.panelX) == fitsRight)

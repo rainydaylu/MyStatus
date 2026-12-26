@@ -400,6 +400,44 @@ final class PluginManager: ObservableObject {
         notice = nil
     }
 
+    private var readouts: StatsPillPlugin? {
+        entries.first { $0.id == StatsPillPlugin.id }?.plugin as? StatsPillPlugin
+    }
+
+    func showsReadout(_ option: StatsPillOption) -> Bool {
+        guard let readouts, let entry = entries.first(where: { $0.id == StatsPillPlugin.id }) else { return false }
+        return entry.isEnabled && readouts.enabled(option)
+    }
+
+    func setReadout(_ option: StatsPillOption, visible: Bool) {
+        guard let readouts else { return }
+        readouts.set(option, enabled: visible)
+        if visible && !activePlugins.contains(where: { $0.manifest.id == StatsPillPlugin.id }) {
+            setEnabled(true, id: StatsPillPlugin.id)
+        } else {
+            pluginContentDidChange()
+        }
+    }
+
+    func showsStatusItem(_ plugin: any DeckPlugin) -> Bool {
+        let id = plugin.manifest.id
+        return defaults.object(forKey: "panel.statusItem.\(id)") as? Bool ?? (plugin.menuBarItem != nil)
+    }
+
+    func setStatusItem(_ id: String, visible: Bool) {
+        defaults.set(visible, forKey: "panel.statusItem.\(id)")
+        pluginContentDidChange()
+    }
+
+    func openStatusShortcut(_ id: String) {
+        guard let plugin = activePlugins.first(where: { $0.manifest.id == id }) else { return }
+        if let clipboard = plugin as? ClipboardPlugin {
+            clipboard.showBrowser()
+        } else {
+            host?.openSettings(pluginID: id)
+        }
+    }
+
     func pluginContentDidChange() {
         contentVersion += 1
     }

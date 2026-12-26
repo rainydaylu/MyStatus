@@ -79,6 +79,49 @@ private func writePlugin(in directory: URL, name: String = "Sample", id: String 
         #expect(StatsPillOption.allCases.filter { $0.isEnabled(in: defaults) } == [.cpu, .memory])
     }
 
+    @Test func perSectionReadoutsSharePreferencesAndLeaveNoEmptyItem() throws {
+        let suite = "Readouts.\(UUID().uuidString)"
+        let store = try #require(UserDefaults(suiteName: suite))
+        defer { store.removePersistentDomain(forName: suite) }
+        let services = SharedServices(isDryRun: true)
+        let plugin = StatsPillPlugin(services: services, store: store)
+        let manager = PluginManager(host: host, builtIns: [plugin], pluginsDirectory: temporaryFolder(), defaults: store)
+        defer { manager.stop() }
+        manager.setEnabled(true, id: StatsPillPlugin.id)
+        #expect(manager.showsReadout(.network))
+        manager.setReadout(.network, visible: false)
+        #expect(plugin.menuBarItem == nil)
+        manager.setReadout(.cpu, visible: true)
+        #expect(manager.showsReadout(.cpu))
+        #expect(!manager.showsReadout(.memory))
+        let width = try #require(plugin.menuBarItem?.image?.size.width)
+        manager.setReadout(.memory, visible: true)
+        let combined = try #require(plugin.menuBarItem?.image?.size.width)
+        #expect(combined > width)
+        manager.setReadout(.cpu, visible: false)
+        #expect(plugin.menuBarItem?.image?.size.width == width)
+        let saved = PluginDefaults(pluginID: StatsPillPlugin.id, store: store)
+        #expect(StatsPillOption.memory.isEnabled(in: saved))
+        #expect(!StatsPillOption.cpu.isEnabled(in: saved))
+        manager.setEnabled(false, id: StatsPillPlugin.id)
+        #expect(!manager.showsReadout(.memory))
+        manager.setReadout(.cpu, visible: true)
+        #expect(manager.showsReadout(.cpu))
+        #expect(manager.showsReadout(.memory))
+        #expect(plugin.menuBarItem?.image?.size.width == combined)
+    }
+
+    @Test func readoutSelectionCoversEveryMonitorAndControlWithMinimalSampling() {
+        let types = StatsPillOption.allCases.map(\.rawValue)
+        #expect(Set(types) == Set(["network","cpu","memory","wifi","bluetooth","inputsource","battery",
+                                  "display","sound","disk","sensors","uptime"]))
+        #expect(StatsPillOption.cpu.metric == .cpu)
+        #expect(StatsPillOption.memory.metric == .memory)
+        #expect(StatsPillOption.disk.metric == .disk)
+        #expect(StatsPillOption.sensors.metric == .sensors)
+        #expect(StatsPillOption.inputsource.metric.isEmpty)
+    }
+
     @Test func switchingOffDeactivatesAndIsRemembered() {
         let plugin = FakePlugin(id: "p")
         let defaults = isolatedDefaults()

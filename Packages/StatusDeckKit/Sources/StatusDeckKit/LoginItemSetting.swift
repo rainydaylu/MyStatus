@@ -56,7 +56,7 @@ public struct DeckLoginItemSetting: View {
             }
         }
         if let errorMessage = controller.errorMessage {
-            Text(errorMessage).font(.footnote).foregroundStyle(.red)
+            Text(errorMessage).deckFont(.footnote).foregroundStyle(.red)
         }
     }
 }

@@ -28,15 +28,15 @@ struct SettingsRootView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "square.stack.3d.up.fill").font(.title2).foregroundStyle(.blue)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("MyStatus").font(.headline)
+                        Text("MyStatus").deckFont(.headline)
                         Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                            .font(.caption2).foregroundStyle(.secondary)
-                        Text(DeckL("你的桌面控制中心", "Your desktop, together")).font(.caption).foregroundStyle(.secondary)
+                            .deckFont(.caption2).foregroundStyle(.secondary)
+                        Text(DeckL("你的桌面控制中心", "Your desktop, together")).deckFont(.caption).foregroundStyle(.secondary)
                     }
                 }.padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 8)
                 if isPreview {
                     Text(DeckL("界面预览 · 控制功能已停用", "UI preview · controls disabled"))
-                        .font(.caption).foregroundStyle(.orange)
+                        .deckFont(.caption).foregroundStyle(.orange)
                         .padding(.horizontal, 18).padding(.bottom, 8)
                 }
                 List(selection: $selection) {
@@ -50,12 +50,14 @@ struct SettingsRootView: View {
                         .onMove(perform: manager.movePanelEntries(from:to:))
                     } header: {
                         Text(DeckL("栏目", "Sections"))
+                            .deckFont(.caption, weight: .semibold)
                     }
                     Section {
                         ForEach(manager.orderedEntries.filter(\.isOnPluginShelf)) { row($0) }
                         destination(DeckL("插件更新", "Plugin updates"), symbol: "arrow.down.circle", id: PluginSettingsSelection.updates)
                     } header: {
                         Text(DeckL("插件", "Plugins"))
+                            .deckFont(.caption, weight: .semibold)
                     }
                 }
                 .listStyle(.sidebar)
@@ -78,6 +80,7 @@ struct SettingsRootView: View {
     private func destination(_ title: String, symbol: String, id: String) -> some View {
         Button { selection = id } label: {
             Label(title, systemImage: symbol)
+                .deckFont(.body)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 4)
                 .contentShape(Rectangle())
@@ -128,7 +131,7 @@ struct SettingsRootView: View {
                 .font(.system(size: 20))
                 .frame(width: 25)
                 .foregroundStyle(entry.isActive ? Color.accentColor : .secondary)
-            Text(DeckL(entry.manifest.name)).lineLimit(2)
+            Text(DeckL(entry.manifest.name)).deckFont(.body).lineLimit(2)
         }
     }
 
@@ -162,13 +165,13 @@ private struct PluginDetail: View {
                         .foregroundStyle(entry.isActive ? Color.accentColor : .secondary)
                         .frame(width: 30)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(DeckL(entry.manifest.name)).font(.headline)
+                        Text(DeckL(entry.manifest.name)).deckFont(.headline)
                         Text(DeckL(entry.manifest.summary))
-                            .font(.callout)
+                            .deckFont(.callout)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(entry.isExternal ? DeckLF("第三方插件 · 版本 %@", "Extension · version %@", entry.manifest.version) : DeckL("内置插件"))
-                            .font(.caption)
+                            .deckFont(.caption)
                             .foregroundStyle(.tertiary)
                     }
                 }
@@ -185,9 +188,34 @@ private struct PluginDetail: View {
                 .disabled(cannotEnable)
                 if let problem = entry.problem {
                     Label(problem, systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout)
+                        .deckFont(.callout)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if entry.id == StatsPillPlugin.id {
+                Section(DeckL("菜单栏读数")) {
+                    ForEach(StatsPillOption.allCases) { option in
+                        StatusReadoutToggle(manager: manager, option: option, title: option.title)
+                    }
+                }
+            } else if entry.id != TrioIconPlugin.id, let plugin = entry.plugin {
+                let sectionID = entry.isExternal ? nil : entry.id.split(separator: ".").last.map(String.init)
+                Section(DeckL("显示", "Display")) {
+                    if let sectionID, PanelTileLayout.flexibleSections.contains(sectionID) {
+                        SectionWidthSetting(id: sectionID)
+                    }
+                    if let sectionID, let option = StatsPillOption(rawValue: sectionID) {
+                        StatusReadoutToggle(manager: manager, option: option,
+                                            title: DeckL("在菜单栏显示", "Show in menu bar"))
+                    } else {
+                        Toggle(DeckL("在菜单栏显示", "Show in menu bar"), isOn: Binding(
+                            get: { manager.showsStatusItem(plugin) },
+                            set: { manager.setStatusItem(entry.id, visible: $0) }
+                        ))
+                        .accessibilityIdentifier("settings.statusItem.\(entry.id)")
+                        .disabled(!entry.isActive)
+                    }
                 }
             }
             if lightControlsFirst, let view = entry.plugin?.settingsView {
@@ -209,7 +237,7 @@ private struct PluginDetail: View {
                 Section(DeckL("权限")) {
                     ForEach(entry.manifest.permissions, id: \.self) { note in
                         Text(DeckL(note))
-                            .font(.callout)
+                            .deckFont(.callout)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -258,10 +286,10 @@ private struct CodeIslandSettingsLauncher: View {
                     .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 5) {
                     Text(DeckL("详细设置", "Detailed settings"))
-                        .font(.system(size: 17, weight: .semibold))
+                        .deckFont(size: 17, weight: .semibold)
                         .foregroundStyle(.primary)
                     Text(DeckL("外观、行为、会话、声音与快捷键", "Appearance, behavior, sessions, sound and shortcuts"))
-                        .font(.callout)
+                        .deckFont(.callout)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 12)
@@ -284,6 +312,94 @@ private struct CodeIslandSettingsLauncher: View {
         .accessibilityLabel(DeckL("详细设置", "Detailed settings"))
         .accessibilityHint(DeckL("打开 CodeIsland 原版完整设置面板", "Open CodeIsland’s complete original settings window"))
         .accessibilityIdentifier("codeisland.detailed-settings")
+    }
+}
+
+private struct StatusReadoutToggle: View {
+    @ObservedObject var manager: PluginManager
+    let option: StatsPillOption
+    let title: String
+
+    var body: some View {
+        Toggle(title, isOn: Binding(
+            get: { manager.showsReadout(option) },
+            set: { manager.setReadout(option, visible: $0) }
+        ))
+        .accessibilityIdentifier("settings.readout.\(option.id)")
+    }
+}
+
+struct InterfaceSettings: View {
+    let openPanelPreview: () -> Void
+    @AppStorage(DeckInterface.scaleKey) private var scalePercent = DeckInterface.defaultPercent
+    @AppStorage(DeckInterface.densityKey) private var density: Int?
+    @AppStorage(DeckInterface.compactKey) private var legacyCompact = false
+
+    var body: some View {
+        let interface = DeckInterface(scalePercent: scalePercent,
+                                      densityPercent: density ?? (legacyCompact ? 50 : 100))
+        Section(DeckL("界面", "Interface")) {
+            slider(DeckL("紧凑程度", "Spacing"), id: "densityPercent",
+                   percent: interface.densityPercent, range: DeckInterface.densityRange) { density = $0 }
+            slider(DeckL("窗口大小", "Window size"), id: "scalePercent",
+                   percent: interface.scalePercent, range: DeckInterface.scaleRange) { scalePercent = $0 }
+            HStack(spacing: 12) {
+                Text(DeckL("紧凑程度越低，卡片间距越小。窗口大小同时缩放文字和图标，设置窗口保持不变。",
+                           "Lower spacing brings cards closer. Window size scales text and icons. Settings stays the same size."))
+                    .deckFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button(DeckL("预览面板", "Preview panel"), action: openPanelPreview)
+                    .accessibilityIdentifier("settings.previewScale")
+            }
+        }
+    }
+
+    private func slider(_ title: String, id: String, percent: Int, range: ClosedRange<Int>,
+                        onChange: @escaping (Int) -> Void) -> some View {
+        HStack(spacing: 10) {
+            Text(title).frame(minWidth: 70, alignment: .leading).accessibilityHidden(true)
+            Slider(value: Binding(get: { Double(percent) }, set: { onChange(Int($0.rounded())) }),
+                   in: Double(range.lowerBound)...Double(range.upperBound), step: 5) { Text(title) }
+                .labelsHidden()
+                .accessibilityValue("\(percent)%")
+                .accessibilityIdentifier("settings.\(id)")
+            Text("\(percent)%").monospacedDigit()
+                .frame(minWidth: 52, alignment: .trailing)
+                .accessibilityHidden(true)
+            Button { onChange(DeckInterface.defaultPercent) } label: { Image(systemName: "arrow.counterclockwise") }
+                .disabled(percent == DeckInterface.defaultPercent)
+                .help(DeckL("恢复至 100%", "Reset to 100%"))
+                .accessibilityLabel(title + " · " + DeckL("恢复至 100%", "Reset to 100%"))
+                .accessibilityIdentifier("settings.reset.\(id)")
+        }
+    }
+}
+
+private struct SectionWidthSetting: View {
+    let id: String
+    @AppStorage private var fullWidth: Bool
+
+    init(id: String) {
+        self.id = id
+        _fullWidth = AppStorage(wrappedValue: PanelTileLayout.defaultFullWidth.contains(id), PanelTileLayout.fullWidthKey(id))
+    }
+
+    var body: some View {
+        Picker(DeckL("卡片宽度", "Card width"), selection: $fullWidth) {
+            Text(DeckL("半格", "Half")).tag(false)
+            Text(DeckL("一格", "Full")).tag(true)
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("settings.width.\(id)")
+        if id == "clipboard" && !fullWidth {
+            Text(DeckL("剪贴板可与「栏目」末尾未配对的半格卡片并排显示。",
+                       "Clipboard can share a row with an unpaired half-width card at the end of Sections."))
+                .deckFont(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -315,12 +431,15 @@ private struct GeneralSettings: View {
             Section(DeckL("通用")) {
                 DeckLoginItemSetting()
                 Toggle(DeckL("在主面板显示开机时间", "Show uptime on the main panel"), isOn: $showUptime)
+                StatusReadoutToggle(manager: manager, option: .uptime,
+                                    title: DeckL("在菜单栏显示开机时间", "Show uptime in the menu bar"))
                 Picker(DeckL("刷新间隔"), selection: $appPreferences.refreshInterval) {
                     Text(DeckL("1 秒")).tag(1.0)
                     Text(DeckL("2 秒")).tag(2.0)
                     Text(DeckL("5 秒")).tag(5.0)
                 }
             }
+            InterfaceSettings(openPanelPreview: openPanelPreview)
             Section(DeckL("语言", "Language")) {
                 Picker(DeckL("界面语言", "Interface language"), selection: $language) {
                     ForEach(DeckLanguage.allCases, id: \.rawValue) { option in
@@ -345,7 +464,7 @@ private struct GeneralSettings: View {
                 Text(state.appearance.isAutomatic
                     ? DeckL("跟随 macOS 的外观。macOS 切换浅色和深色时，这里也会跟着切换。")
                     : DeckL("始终使用所选的模式，不受 macOS 影响。"))
-                    .font(.footnote)
+                    .deckFont(.footnote)
                     .foregroundStyle(.secondary)
             }
             Section(DeckGlass.isSupported ? DeckL("液态玻璃", "Liquid Glass") : DeckL("毛玻璃", "Frosted appearance")) {
@@ -357,7 +476,7 @@ private struct GeneralSettings: View {
                         materialSlider(DeckL("鼠标光晕", "Pointer glow"), value: $glow, id: "pointerGlow")
                     }
                     Text(DeckL("背景深度调节外侧暗部，背景模糊调节卡片内的玻璃模糊强度。", "Background depth controls the outer shade. Background blur controls the glass effect inside cards."))
-                        .font(.footnote)
+                        .deckFont(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -384,10 +503,10 @@ private struct GeneralSettings: View {
                     }
                 }
                 if let error = authorization.error {
-                    Text(error).font(.footnote).foregroundStyle(.orange)
+                    Text(error).deckFont(.footnote).foregroundStyle(.orange)
                 }
                 Text(DeckL("两项系统控制共用一次管理员授权。以下隐私权限由 macOS 单独管理，按需开启。", "Both system controls share one administrator approval. macOS manages the privacy permissions below separately; enable them as needed."))
-                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .deckFont(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 permissionLink(DeckL("蓝牙设备控制", "Bluetooth device control"), pane: .bluetoothPrivacy)
                 permissionLink(DeckL("定位 · Wi-Fi 名称", "Location · Wi-Fi names"), pane: .location)
                 permissionLink(DeckL("辅助功能 · 媒体键", "Accessibility · media keys"), pane: .accessibility)
@@ -397,7 +516,7 @@ private struct GeneralSettings: View {
             }
             Section(DeckL("第三方插件")) {
                 Text(DeckL("把 .deckplugin 文件夹放进插件文件夹，再点“重新扫描”。新插件默认关闭，启用前会先询问。"))
-                    .font(.callout)
+                    .deckFont(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
@@ -411,7 +530,7 @@ private struct GeneralSettings: View {
             Section {
                 HStack {
                     Text(DeckL("基于 MonitorControl（MIT）与 Status Trio（Apache-2.0）"))
-                        .font(.footnote)
+                        .deckFont(.footnote)
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button(DeckL("退出 MyStatus")) { NSApp.terminate(nil) }

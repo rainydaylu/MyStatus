@@ -1,6 +1,22 @@
 import Darwin
 import Foundation
 
+enum AppInstanceIdentity {
+    static func isPreview(bundleID: String?, declaredPreview: Bool) -> Bool {
+        declaredPreview || bundleID == "local.statusdeck.marketing-preview"
+    }
+
+    static func belongsToMyStatus(bundleID: String?, executableName: String?) -> Bool {
+        ["local.statusdeck.app", "local.statusdeck.marketing-preview"].contains(bundleID ?? "")
+            || ["mystatus", "StatusDeck", "mystatus-render"].contains(executableName ?? "")
+    }
+
+    static var isPreview: Bool {
+        isPreview(bundleID: Bundle.main.bundleIdentifier,
+                  declaredPreview: Bundle.main.object(forInfoDictionaryKey: "StatusDeckPreview") as? Bool ?? false)
+    }
+}
+
 /// One lease for bundled and SwiftPM launches alike. Never unlink the lock file:
 /// replacing its inode would let two processes each hold a different lock.
 final class SingleInstanceLock {

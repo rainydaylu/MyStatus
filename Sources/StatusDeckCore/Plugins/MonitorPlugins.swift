@@ -23,7 +23,7 @@ private struct ProcessBlock: View {
             VStack(alignment: .leading, spacing: 6) {
                 DeckTitle(DeckL("进程"))
                 if entries.isEmpty {
-                    Text(DeckL("读取中…")).font(.system(size: 13)).foregroundStyle(theme.secondary)
+                    Text(DeckL("读取中…")).deckFont(size: 13).foregroundStyle(theme.secondary)
                 }
                 ForEach(entries) { entry in
                     HStack(spacing: 7) {
@@ -31,12 +31,12 @@ private struct ProcessBlock: View {
                             .resizable()
                             .frame(width: 18, height: 18)
                         Text(entry.name)
-                            .font(.system(size: 13))
+                            .deckFont(size: 13)
                             .foregroundStyle(theme.primary)
                             .lineLimit(1)
                         Spacer(minLength: 8)
                         Text(value(entry))
-                            .font(.system(size: 13))
+                            .deckFont(size: 13)
                             .monospacedDigit()
                             .foregroundStyle(theme.primary)
                     }
@@ -134,16 +134,17 @@ private struct CoreLegends: View {
 }
 
 private struct CPURow: View {
+    @Environment(\.deckInterface) private var interface
     @ObservedObject var store: SystemStore
     @Environment(\.deckTheme) private var theme
 
     var body: some View {
         let snapshot = store.snapshot
         let cpu = snapshot.cpu
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: interface.spacing(7, minimum: 4)) {
             DeckTitleRow("CPU", value: frequencyAndTemperature(snapshot.soc.cpuFrequencyMHz, snapshot.sensors.average(.cpu)))
             DeckBarGraph(lower: store.history.cpuUser, upper: store.history.cpuSystem, capacity: History.capacity)
-                .frame(height: 56)
+                .frame(height: interface.spacing(56, minimum: 38))
             HStack(spacing: 18) {
                 DeckLegendDot(DeckL("用户"), Format.percent(cpu.user), color: theme.accent)
                 DeckLegendDot(DeckL("系统"), Format.percent(cpu.system), color: theme.magenta)
@@ -163,7 +164,7 @@ private struct CPUDetail: View {
     var body: some View {
         let snapshot = store.snapshot
         let cpu = snapshot.cpu
-        VStack(spacing: DeckTheme.cardSpacing) {
+        PanelCardStack {
             DeckCard {
                 VStack(alignment: .leading, spacing: 7) {
                     DeckTitleRow("CPU", value: frequencyAndTemperature(snapshot.soc.cpuFrequencyMHz, snapshot.sensors.average(.cpu)))
@@ -246,18 +247,20 @@ final class MemoryPlugin: BuiltInPlugin {
 }
 
 private struct MemoryRings: View {
+    @Environment(\.deckInterface) private var interface
     let memory: MemoryStats
     var drilldowns: SystemStore? = nil
     @Environment(\.deckTheme) private var theme
 
     var body: some View {
         let total = Double(max(1, memory.total))
+        let diameter: CGFloat = interface.spacing(108, minimum: 92)
         HStack(spacing: 0) {
             ringLink(isPressure: true) {
                 DeckRing(value: memory.pressure, color: pressureColor) {
                     DeckRingPercent(memory.pressure, caption: DeckL("压力"))
                 }
-                .frame(width: 108, height: 108)
+                .frame(width: diameter, height: diameter)
                 .frame(maxWidth: .infinity)
             }
             ringLink(isPressure: false) {
@@ -268,7 +271,7 @@ private struct MemoryRings: View {
                 ]) {
                     DeckRingPercent(memory.usedFraction, caption: DeckL("内存"))
                 }
-                .frame(width: 108, height: 108)
+                .frame(width: diameter, height: diameter)
                 .frame(maxWidth: .infinity)
             }
         }
@@ -313,7 +316,7 @@ private struct MemoryDetail: View {
     var body: some View {
         let memory = store.snapshot.memory
         let swapFraction = memory.swapTotal == 0 ? 0 : Double(memory.swapUsed) / Double(memory.swapTotal)
-        VStack(spacing: DeckTheme.cardSpacing) {
+        PanelCardStack {
             DeckCard { MemoryRings(memory: memory, drilldowns: store) }
             DeckCard {
                 PanelDrilldownLink(id: "memory.breakdown", title: DeckL("内存构成", "Memory breakdown")) {
@@ -387,18 +390,18 @@ private struct VolumeLine: View {
         HStack(spacing: 10) {
             DeckRing(value: volume.usedFraction, color: theme.accent, lineWidth: 3.5) {
                 Text("\(Int((volume.usedFraction * 100).rounded()))")
-                    .font(.system(size: 11, weight: .medium))
+                    .deckFont(size: 11, weight: .medium)
                     .monospacedDigit()
                     .foregroundStyle(theme.primary)
             }
             .frame(width: 38, height: 38)
             VStack(alignment: .leading, spacing: 1) {
                 Text(volume.name)
-                    .font(.system(size: 13))
+                    .deckFont(size: 13)
                     .foregroundStyle(theme.secondary)
                     .lineLimit(1)
                 Text(DeckLF("%@可用", "%@ available", Format.bytes(volume.available)))
-                    .font(.system(size: 13))
+                    .deckFont(size: 13)
                     .monospacedDigit()
                     .foregroundStyle(theme.primary)
                     .lineLimit(1)
@@ -441,7 +444,7 @@ private struct DiskDetail: View {
 
     var body: some View {
         let disk = store.snapshot.disk
-        VStack(spacing: DeckTheme.cardSpacing) {
+        PanelCardStack {
             ForEach(disk.volumes) { volume in
                 DeckCard {
                     VStack(alignment: .leading, spacing: 7) {
@@ -542,10 +545,11 @@ private struct NetworkGraph: View {
 }
 
 private struct NetworkRow: View {
+    @Environment(\.deckInterface) private var interface
     let store: SystemStore
 
     var body: some View {
-        NetworkGraph(store: store, height: 46)
+        NetworkGraph(store: store, height: interface.spacing(46, minimum: 32))
     }
 }
 
@@ -557,7 +561,7 @@ private struct NetworkDetail: View {
 
     var body: some View {
         let network = store.snapshot.network
-        VStack(spacing: DeckTheme.cardSpacing) {
+        PanelCardStack {
             PanelDrilldownLink(id: "network.history", title: DeckL("网速历史", "Speed history")) {
                 NetworkActivity(store: store, expanded: false)
             } detail: {
@@ -666,14 +670,14 @@ private struct SensorRing: View {
         DeckRing(value: fraction, color: theme.accent, lineWidth: 3.5) {
             VStack(spacing: 0) {
                 Text(title)
-                    .font(.system(size: 11))
+                    .deckFont(size: 11)
                 Text(value)
-                    .font(.system(size: 18))
+                    .deckFont(size: 18)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 if let caption {
                     Text(caption)
-                        .font(.system(size: 10))
+                        .deckFont(size: 10)
                         .foregroundStyle(theme.secondary)
                         .lineLimit(1)
                 }
@@ -688,14 +692,15 @@ private struct SensorRing: View {
 }
 
 private struct SensorsRow: View {
+    @Environment(\.deckInterface) private var interface
     @ObservedObject var store: SystemStore
 
     var body: some View {
         let snapshot = store.snapshot
         let sensors = snapshot.sensors
         let busiestFan = sensors.fans.max { $0.rpm < $1.rpm }
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: interface.spacing(8, minimum: 4)) {
+            VStack(alignment: .leading, spacing: interface.spacing(3, minimum: 1)) {
                 DeckTitle(DeckL("传感器"))
                 ForEach(sensors.fans) { fan in
                     DeckInfoRow(fan.name, fan.isOff ? DeckL("关") : "\(Int(fan.rpm)) rpm")
@@ -738,7 +743,7 @@ private struct SensorsDetail: View {
     var body: some View {
         let snapshot = store.snapshot
         let sensors = snapshot.sensors
-        VStack(spacing: DeckTheme.cardSpacing) {
+        PanelCardStack {
             if !sensors.fans.isEmpty {
                 DeckCard { FanControls(controller: fans, detailed: false, readings: sensors.fans, historyStore: store) }
             }
@@ -893,7 +898,7 @@ private struct BatteryDetail: View {
 
     var body: some View {
         let battery = store.snapshot.battery
-        VStack(spacing: DeckTheme.cardSpacing) {
+        PanelCardStack {
             DeckCard {
                 PanelDrilldownLink(id: "battery.details", title: DeckL("电池详情", "Battery details")) {
                     BatteryChargeSummary(battery: battery)
@@ -908,14 +913,14 @@ private struct BatteryDetail: View {
             DeckCard {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(DeckL("低电量模式")).font(.system(size: 13)).foregroundStyle(theme.primary)
+                        Text(DeckL("低电量模式")).deckFont(size: 13).foregroundStyle(theme.primary)
                         Spacer()
                         DeckSwitch(isOn: battery.isLowPowerMode, isEnabled: !power.isApplying) {
                             power.setLowPowerMode(!battery.isLowPowerMode) { store.sampler.refreshBattery() }
                         }
                     }
                     if let error = power.lastError {
-                        Text(error).font(.system(size: 11)).foregroundStyle(theme.warning)
+                        Text(error).deckFont(size: 11).foregroundStyle(theme.warning)
                     }
                 }
             }
@@ -925,7 +930,7 @@ private struct BatteryDetail: View {
                     let devices = bluetooth.connected.filter { $0.summaryBattery != nil || $0.caseLevel != nil }
                     if devices.isEmpty {
                         Text(DeckL("暂无可读取电量的已连接设备。", "No connected devices report a battery level."))
-                            .font(.caption).foregroundStyle(theme.secondary)
+                            .deckFont(.caption).foregroundStyle(theme.secondary)
                     }
                     ForEach(devices) { device in
                         if let percent = device.summaryBattery {
@@ -955,7 +960,7 @@ private struct BatteryDiagnostics: View {
 
     var body: some View {
         let battery = store.snapshot.battery
-        VStack(spacing: DeckTheme.cardSpacing) {
+        PanelCardStack {
             DeckCard {
                 VStack(alignment: .leading, spacing: 4) {
                     DeckTitle(DeckL("电池", "Battery"))

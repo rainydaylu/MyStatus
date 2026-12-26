@@ -41,6 +41,7 @@ private extension ClipboardTagColor {
 }
 
 struct ClipboardShelf: View {
+    @Environment(\.deckInterface) private var interface
     @ObservedObject var model: ClipboardModel
     let canPaste: Bool
     let onClose: () -> Void
@@ -59,7 +60,8 @@ struct ClipboardShelf: View {
                 Spacer()
             }.padding(.horizontal, 6).padding(.top, 4)
             search.padding(.horizontal, 12).padding(.top, 1)
-            tagBar.padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 10)
+            tagBar.padding(.horizontal, 12)
+                .padding(.top, interface.spacing(8, minimum: 4)).padding(.bottom, interface.spacing(10, minimum: 5))
             ClipboardAccessNotice(model: model).padding(.horizontal, 12)
             historyList
             footer
@@ -114,14 +116,14 @@ struct ClipboardShelf: View {
             } label: {
                 Image(systemName: model.sourceFilter != nil || ![.all, .pinned].contains(model.filter)
                       ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
-                    .font(.system(size: 12))
+                    .deckFont(size: 12)
                     .foregroundStyle(theme.secondary)
             }
             .menuStyle(.borderlessButton).fixedSize()
             .help(DeckL("筛选类型与来源", "Filter by type and source"))
             }
         }
-        .font(.system(size: 14))
+        .deckFont(size: 14)
         .padding(.horizontal, 11).frame(height: 31)
         .background(Color.white.opacity(colorScheme == .dark ? 0.07 : 0.16), in: Capsule())
         .overlay(Capsule().strokeBorder(theme.secondary.opacity(0.22), lineWidth: 0.7))
@@ -176,7 +178,7 @@ struct ClipboardShelf: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Circle().fill(color).frame(width: 9, height: 9)
-                Text(title).font(.system(size: 13, weight: selected ? .semibold : .medium)).lineLimit(1)
+                Text(title).deckFont(size: 13, weight: selected ? .semibold : .medium).lineLimit(1)
             }
             .padding(.vertical, 4)
             .contentShape(Rectangle())
@@ -187,7 +189,7 @@ struct ClipboardShelf: View {
 
     private var tagEditor: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(DeckL("新建标签", "New tag")).font(.headline)
+            Text(DeckL("新建标签", "New tag")).deckFont(.headline)
             TextField(DeckL("标签名称", "Tag name"), text: $tagName).onSubmit(createTag)
             HStack(spacing: 12) {
                 ForEach(ClipboardTagColor.allCases, id: \.self) { color in
@@ -231,7 +233,7 @@ struct ClipboardShelf: View {
             ScrollView {
                 LazyVStack(spacing: 3) {
                     if model.items.isEmpty {
-                        Text(DeckL("没有找到匹配的内容。")).font(.callout)
+                        Text(DeckL("没有找到匹配的内容。")).deckFont(.callout)
                             .foregroundStyle(theme.secondary).padding(.vertical, 28)
                     }
                     ForEach(model.items) { item in
@@ -293,12 +295,14 @@ struct ClipboardShelf: View {
             Spacer(minLength: 0)
             Text(DeckL("Esc 关闭", "Esc Close"))
         }
-        .font(.system(size: 10.5)).foregroundStyle(theme.secondary)
+        .deckFont(size: 10.5).foregroundStyle(theme.secondary)
+        .lineLimit(1).minimumScaleFactor(0.75)
         .padding(.horizontal, 14).padding(.vertical, 6)
     }
 }
 
 private struct ClipboardShelfRow: View {
+    @Environment(\.deckInterface) private var interface
     let item: ClipboardItem
     let selected: Bool
     @State private var hovered = false
@@ -306,11 +310,11 @@ private struct ClipboardShelfRow: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        HStack(alignment: .center, spacing: 15) {
+        HStack(alignment: .center, spacing: interface.spacing(15, minimum: 9)) {
             leading.frame(width: 38, height: 42)
-            VStack(alignment: .leading, spacing: 15) {
+            VStack(alignment: .leading, spacing: interface.spacing(15, minimum: 4)) {
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .deckFont(size: 14, weight: .semibold)
                     .lineLimit(6).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 5) {
@@ -321,11 +325,11 @@ private struct ClipboardShelfRow: View {
                     Text(item.createdAt, format: .dateTime.month(.twoDigits).day(.twoDigits).hour().minute())
                         .monospacedDigit().lineLimit(1)
                 }
-                .font(.system(size: 11)).foregroundStyle(theme.secondary)
+                .deckFont(size: 11).foregroundStyle(theme.secondary)
             }
         }
-        .padding(.horizontal, 13).padding(.vertical, 13)
-        .frame(maxWidth: .infinity, minHeight: 75, alignment: .leading)
+        .padding(.horizontal, interface.spacing(13, minimum: 9)).padding(.vertical, interface.spacing(13, minimum: 6))
+        .frame(maxWidth: .infinity, minHeight: interface.spacing(75, minimum: 54), alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(colorScheme == .dark ? Color.white.opacity(selected ? 0.13 : hovered ? 0.06 : 0)

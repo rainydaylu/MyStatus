@@ -109,6 +109,32 @@ enum Diagnostics {
     }
 
     @MainActor
+    static func runClamshellAudio() {
+        let environment = ClamshellAudioEnvironment.read()
+        let devices = CoreAudioOutputController().outputDevices()
+        var policy = ClamshellAudioPolicy()
+        let target = policy.target(in: environment, outputs: devices)
+        // Exercise native listener registration without ever selecting a device.
+        let router = ClamshellAudioRouter(outputs: { [] }, select: { _ in false })
+        router.start()
+        let listeners = router.observationStatus
+        router.stop()
+        let report: [String: Any] = [
+            "lidClosed": environment.isLidClosed.map { $0 as Any } ?? NSNull(),
+            "externalDisplayIDs": environment.externalDisplays.sorted(),
+            "automaticTargetID": target.map { $0 as Any } ?? NSNull(),
+            "listeners": listeners,
+            "outputs": devices.map { device -> [String: Any] in
+                ["id": device.id, "name": device.name ?? "", "uid": device.uid ?? "",
+                 "current": device.isCurrent, "transport": String(describing: device.transport),
+                 "dataSource": String(describing: device.dataSource)]
+            }
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]),
+           let text = String(data: data, encoding: .utf8) { print(text) }
+    }
+
+    @MainActor
     static func runAudio(write: Bool) {
         var ids = [CGDirectDisplayID](repeating: 0, count: 16)
         var count: UInt32 = 0

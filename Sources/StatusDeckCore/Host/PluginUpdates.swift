@@ -273,7 +273,7 @@ struct PluginUpdatesView: View {
             Section {
                 HStack {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(DeckL("GitHub 插件更新", "GitHub plugin updates")).font(.title2.bold())
+                        Text(DeckL("GitHub 插件更新", "GitHub plugin updates")).deckFont(.title2, weight: .bold)
                         Text(DeckL("拉取源码并在本机重新构建插件", "Fetch source and rebuild plugins on this Mac")).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -285,14 +285,14 @@ struct PluginUpdatesView: View {
             }
             ForEach(service.rows) { row in
                 Section(DeckL(row.name)) {
-                    Text(row.source.repository).font(.callout.monospaced()).foregroundStyle(.secondary)
+                    Text(row.source.repository).deckFont(.callout, design: .monospaced).foregroundStyle(.secondary)
                     LabeledContent(DeckL("当前提交", "Current commit"), value: String(row.source.commit.prefix(10)))
                     if let latest = row.latest { LabeledContent(DeckL("最新提交", "Latest commit"), value: String(latest.prefix(10))) }
                     HStack {
                         if row.isBusy { ProgressView().controlSize(.small) }
-                        if !row.message.isEmpty { Text(row.message).font(.callout).foregroundStyle(.secondary) }
+                        if !row.message.isEmpty { Text(row.message).deckFont(.callout).foregroundStyle(.secondary) }
                     }
-                    if let error = row.error { Text(error).font(.caption.monospaced()).foregroundStyle(.orange).textSelection(.enabled) }
+                    if let error = row.error { Text(error).deckFont(.caption, design: .monospaced).foregroundStyle(.orange).textSelection(.enabled) }
                     HStack {
                         Button(DeckL("检查更新", "Check")) { Task { await service.check(row.package) } }
                         Button(row.hasUpdate ? DeckL("构建并更新", "Build update") : DeckL("重新构建安装", "Rebuild and install")) { Task { await service.install(row.package) } }
@@ -302,7 +302,7 @@ struct PluginUpdatesView: View {
             }
             Section {
                 Text(DeckL("需要 Xcode Command Line Tools。构建失败时保留现有插件；上游改动超出适配范围时，会在这里显示原因。所有扩展运行在 MyStatus 内，不安装独立 App。", "Requires Xcode Command Line Tools. Failed builds preserve existing plugins; incompatible upstream changes appear here. All extensions run inside MyStatus without installing standalone apps."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .deckFont(.footnote).foregroundStyle(.secondary)
             }
         }.formStyle(.grouped)
     }

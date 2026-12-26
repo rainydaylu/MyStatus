@@ -48,8 +48,7 @@ public struct DeckCard<Content: View>: View {
 
     public var body: some View {
         content
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .modifier(DeckPadding(regular: (12, 10), compact: (10, 6)))
             .frame(maxWidth: .infinity, alignment: .leading)
             .deckPointerGlow(enabled: !usesSharedSurface)
             .background { if !usesSharedSurface { DeckCardBackground() } }
@@ -85,7 +84,7 @@ public struct DeckTitle: View {
 
     public var body: some View {
         Text(DeckL(text))
-            .font(.system(size: 13, weight: .medium))
+            .deckFont(size: 13, weight: .medium)
             .foregroundStyle(isFlyoutHeading ? theme.accent : theme.heading)
             .lineLimit(1)
     }
@@ -108,7 +107,7 @@ public struct DeckTitleRow: View {
             Spacer(minLength: 8)
             if let value {
                 Text(value)
-                    .font(.system(size: 13))
+                    .deckFont(size: 13)
                     .monospacedDigit()
                     .foregroundStyle(theme.primary)
                     .lineLimit(1)
@@ -126,7 +125,7 @@ public struct DeckSectionTitle: View {
 
     public var body: some View {
         Text(DeckL(text))
-            .font(.system(size: 11, weight: .medium))
+            .deckFont(size: 11, weight: .medium)
             .tracking(1.8)
             .foregroundStyle(theme.tertiary)
             .lineLimit(1)
@@ -142,7 +141,7 @@ public struct DeckSubheading: View {
 
     public var body: some View {
         Text(DeckL(text))
-            .font(.system(size: 11, weight: .medium))
+            .deckFont(size: 11, weight: .medium)
             .foregroundStyle(theme.secondary)
     }
 }
@@ -269,7 +268,7 @@ public struct DeckTextButton: View {
     public var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 11.5, weight: role == .prominent ? .semibold : .medium))
+                .deckFont(size: 11.5, weight: role == .prominent ? .semibold : .medium)
                 .foregroundStyle(foreground)
                 .lineLimit(1)
                 .padding(.horizontal, 8)
@@ -309,7 +308,7 @@ public struct DeckChip: View {
     public var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 11.5, weight: isSelected ? .medium : .regular))
+                .deckFont(size: 11.5, weight: isSelected ? .medium : .regular)
                 .foregroundStyle(isSelected ? Color.white : theme.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -461,10 +460,11 @@ public struct DeckLevelRow: View {
             }
             DeckSlider(value: value, isDimmed: isDimmed, onChange: onChange)
             Text(Format.percent(value))
-                .font(.system(size: 12))
+                .deckFont(size: 12)
                 .monospacedDigit()
                 .foregroundStyle(theme.secondary)
-                .frame(width: 36, alignment: .trailing)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(minWidth: 36, alignment: .trailing)
         }
     }
 }
@@ -494,10 +494,11 @@ public struct DeckSubSlider: View {
             }
             DeckSlider(value: value, isDimmed: isDimmed, onChange: onChange)
             Text(Format.percent(value))
-                .font(.system(size: 12))
+                .deckFont(size: 12)
                 .monospacedDigit()
                 .foregroundStyle(theme.secondary)
-                .frame(width: 36, alignment: .trailing)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(minWidth: 36, alignment: .trailing)
         }
     }
 }
@@ -569,13 +570,13 @@ public struct DeckDeviceRow<Trailing: View>: View {
                 DeckRoundIcon(symbol, isActive: isSelected, size: 26)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(title)
-                        .font(.system(size: 13, weight: isSelected ? .medium : .regular))
+                        .deckFont(size: 13, weight: isSelected ? .medium : .regular)
                         .foregroundStyle(theme.primary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if let subtitle {
                         Text(subtitle)
-                            .font(.system(size: 10.5))
+                            .deckFont(size: 10.5)
                             .foregroundStyle(theme.secondary)
                             .lineLimit(1)
                     }
@@ -583,8 +584,7 @@ public struct DeckDeviceRow<Trailing: View>: View {
                 Spacer(minLength: 6)
                 trailing
             }
-            .padding(.vertical, 4)
-            .padding(.horizontal, 4)
+            .modifier(DeckPadding(regular: (4, 4), compact: (4, 2)))
             .background(background)
             .contentShape(Rectangle())
         }
@@ -626,7 +626,7 @@ public struct DeckInfoRow: View {
             Spacer(minLength: 8)
             Text(value).foregroundStyle(theme.primary).monospacedDigit().lineLimit(1)
         }
-        .font(.system(size: 13))
+        .deckFont(size: 13)
     }
 }
 
@@ -724,7 +724,7 @@ public struct DeckLegendDot: View {
             Spacer(minLength: 4)
             Text(value).foregroundStyle(theme.primary).monospacedDigit()
         }
-        .font(.system(size: 13))
+        .deckFont(size: 13)
         .lineLimit(1)
     }
 }
@@ -745,7 +745,7 @@ public struct DeckStat: View {
     public var body: some View {
         VStack(spacing: 1) {
             Text(value)
-                .font(.system(size: 21))
+                .deckFont(size: 21)
                 .monospacedDigit()
                 .foregroundStyle(theme.primary)
                 .lineLimit(1)
@@ -753,7 +753,7 @@ public struct DeckStat: View {
             HStack(spacing: 5) {
                 Circle().fill(color).frame(width: 9, height: 9)
                 Text(label)
-                    .font(.system(size: 13))
+                    .deckFont(size: 13)
                     .foregroundStyle(theme.secondary)
             }
         }
@@ -829,19 +829,22 @@ public struct DeckRingPercent: View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 1) {
                 Text("\(Int((min(1, max(0, value)) * 100).rounded()))")
-                    .font(.system(size: 34, weight: .light))
+                    .deckFont(size: 34, weight: .light)
                 Text("%")
-                    .font(.system(size: 17, weight: .light))
+                    .deckFont(size: 17, weight: .light)
             }
             .monospacedDigit()
             .foregroundStyle(theme.primary)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             Text(caption)
-                .font(.system(size: 11, weight: .medium))
+                .deckFont(size: 11, weight: .medium)
                 .foregroundStyle(theme.primary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 6)
         }
+        .padding(.horizontal, 8)
     }
 }
 

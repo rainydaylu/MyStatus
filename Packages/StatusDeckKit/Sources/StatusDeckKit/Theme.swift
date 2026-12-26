@@ -285,6 +285,7 @@ public struct DeckThemeRoot<Content: View>: View {
         let isDark = colorScheme == .dark
         let theme: DeckTheme = isDark ? .glassDark : .glassLight
         content
+            .modifier(DeckInterfaceModifier())
             .environment(\.deckTheme, theme)
             .environment(\.deckGlow, glow)
             .environment(\.deckGlassStrength, glassStrength)

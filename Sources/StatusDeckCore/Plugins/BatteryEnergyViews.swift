@@ -55,7 +55,7 @@ struct BatteryPowerFlowCard: View {
                     DeckTitle(DeckL("电力流向", "Power flow"))
                     Spacer()
                     Text(flow.isExternal ? DeckL("已接电源", "Plugged in") : DeckL("电池供电", "On battery"))
-                        .font(.system(size: 10)).foregroundStyle(theme.secondary)
+                        .deckFont(size: 10).foregroundStyle(theme.secondary)
                 }
                 GeometryReader { geometry in
                     let width = geometry.size.width
@@ -104,7 +104,8 @@ struct BatteryPowerFlowCard: View {
                     }
                     VStack(spacing: 7) {
                         Image(systemName: flow.isExternal ? "powerplug.fill" : "battery.75percent").font(.system(size: 17))
-                        Text(Format.watts(flow.input)).font(.system(size: 10, weight: .semibold)).monospacedDigit()
+                        Text(Format.watts(flow.input)).deckFont(size: 10, weight: .semibold).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(flow.isExternal ? theme.accent : theme.positive)
                     .frame(width: 40, height: 80)
@@ -145,7 +146,7 @@ struct BatteryPowerFlowCard: View {
     }
 
     private func value(_ watts: Double?) -> some View {
-        Text(Format.watts(watts)).font(.system(size: 10, weight: .semibold)).monospacedDigit()
+        Text(Format.watts(watts)).deckFont(size: 10, weight: .semibold).monospacedDigit()
             .foregroundStyle(theme.primary).padding(.horizontal, 3).padding(.vertical, 1)
             .background(theme.cardBottom.opacity(0.7), in: Capsule())
     }
@@ -162,12 +163,12 @@ struct BatteryHardwareEnergyCard: View {
                 HStack {
                     DeckTitle(DeckL("硬件与系统", "Hardware and system"))
                     Spacer()
-                    Text(DeckL("实时功率", "Live power")).font(.system(size: 10)).foregroundStyle(theme.secondary)
+                    Text(DeckL("实时功率", "Live power")).deckFont(size: 10).foregroundStyle(theme.secondary)
                 }
                 DeckInfoRow(DeckL("内置屏幕", "Built-in display"), Format.watts(flow.display))
                 DeckInfoRow(DeckL("其他硬件与系统", "Other hardware and system"), flow.other.map { "≈ " + Format.watts($0) } ?? "—")
                 Text(DeckL("其他项为整机扣除芯片与屏幕后的余量估算；风扇暂无独立功耗读数。", "Other power is the estimated remainder after chip and display power. A separate fan-power reading is unavailable."))
-                    .font(.system(size: 9)).foregroundStyle(theme.secondary).fixedSize(horizontal: false, vertical: true)
+                    .deckFont(size: 9).foregroundStyle(theme.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityIdentifier("battery.hardware-energy")
@@ -185,27 +186,27 @@ struct BatteryAppEnergyCard: View {
                 HStack {
                     DeckTitle(DeckL("App 能耗", "App energy"))
                     Spacer()
-                    Text(totalRate).font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(theme.primary)
+                    Text(totalRate).deckFont(size: 11, weight: .medium).monospacedDigit().foregroundStyle(theme.primary)
                         .help(DeckL("所有可归属 App 的合计，包含列表外的 App；不含硬件与共享系统耗电。", "Total for all attributable apps, including apps outside this list; excludes shared hardware and system power."))
                 }
                 if energy.state == .warmingUp {
                     Text(DeckL("首次采样正在积累 1 分钟数据，之后打开直接显示缓存。", "Collecting the first minute. Reopening will show cached results immediately."))
-                        .font(.system(size: 11)).foregroundStyle(theme.secondary)
+                        .deckFont(size: 11).foregroundStyle(theme.secondary)
                 } else if energy.state == .unavailable {
                     Text(DeckL("当前系统未提供可读取的 App 能耗。", "App energy counters are unavailable on this system."))
-                        .font(.system(size: 11)).foregroundStyle(theme.secondary)
+                        .deckFont(size: 11).foregroundStyle(theme.secondary)
                 } else if energy.entries.isEmpty {
                     Text(DeckL("当前未测得 App 能耗。", "No app energy use measured in this interval."))
-                        .font(.system(size: 11)).foregroundStyle(theme.secondary)
+                        .deckFont(size: 11).foregroundStyle(theme.secondary)
                 }
                 ForEach(displayedEntries) { entry in
                     HStack(spacing: 8) {
                         Image(nsImage: DeckAppIcon.image(forPath: entry.bundlePath)).resizable().frame(width: 22, height: 22)
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Text(entry.name).font(.system(size: 12)).lineLimit(1).foregroundStyle(theme.primary)
+                                Text(entry.name).deckFont(size: 12).lineLimit(1).foregroundStyle(theme.primary)
                                 Spacer(minLength: 5)
-                                Text(rate(entry)).font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(theme.primary)
+                                Text(rate(entry)).deckFont(size: 12, weight: .medium).monospacedDigit().foregroundStyle(theme.primary)
                             }
                             GeometryReader { proxy in
                                 Capsule().fill(theme.inset)
@@ -222,7 +223,7 @@ struct BatteryAppEnergyCard: View {
                     Button(DeckL("电量记录", "Battery records")) {
                         NSWorkspace.shared.open(BatteryLearningStore.standardFolder)
                     }.buttonStyle(.link)
-                }.font(.system(size: 9))
+                }.deckFont(size: 9)
             }
         }
         .accessibilityIdentifier("battery.app-energy")

@@ -148,6 +148,7 @@ final class AudioController: ObservableObject {
     private(set) lazy var poller = IntervalPoller { [weak self] in self?.pollLevels() }
 
     private let output = CoreAudioOutputController()
+    private var clamshellRouter: ClamshellAudioRouter?
 
     var currentOutput: AudioOutputDevice? { outputs.first(where: \.isCurrent) }
 
@@ -177,6 +178,26 @@ final class AudioController: ObservableObject {
         let set = Set(outputs.compactMap(\.uid))
         if set != outputDeviceSet { outputDeviceSet = set }
         pollLevels()
+        clamshellRouter?.schedule()
+    }
+
+    func startClamshellRouting() {
+        guard clamshellRouter == nil else { return }
+        let router = ClamshellAudioRouter(outputs: { [weak self] in
+            self?.output.outputDevices() ?? []
+        }, select: { [weak self] id in
+            guard let self else { return false }
+            let selected = self.output.selectOutputDevice(id)
+            self.refreshDevices()
+            return selected
+        })
+        clamshellRouter = router
+        router.start()
+    }
+
+    func stopClamshellRouting() {
+        clamshellRouter?.stop()
+        clamshellRouter = nil
     }
 
     /// Cheap property reads, called once per sampling tick.
@@ -216,6 +237,7 @@ final class AudioController: ObservableObject {
     }
 
     func selectOutput(_ id: AudioDeviceID) {
+        clamshellRouter?.userSelectedOutput()
         output.selectOutputDevice(id)
         refreshDevices()
     }

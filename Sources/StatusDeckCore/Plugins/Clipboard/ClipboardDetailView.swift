@@ -5,6 +5,7 @@ import SwiftUI
 import WebKit
 
 struct ClipboardDetailView: View {
+    @Environment(\.deckInterface) private var interface
     @ObservedObject var model: ClipboardDetailModel
     let onClose: () -> Void
     @Environment(\.deckTheme) private var theme
@@ -13,7 +14,7 @@ struct ClipboardDetailView: View {
         VStack(spacing: 0) {
             HStack {
                 ClipboardCloseButton(label: DeckL("收起详情", "Collapse details"), action: onClose)
-                Text(model.document?.format ?? DeckL("预览", "Preview")).font(.system(size: 13, weight: .semibold))
+                Text(model.document?.format ?? DeckL("预览", "Preview")).deckFont(size: 13, weight: .semibold)
                 Spacer()
             }
             .padding(.horizontal, 14).padding(.vertical, 9)
@@ -21,7 +22,7 @@ struct ClipboardDetailView: View {
                 content(document).frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .padding(.horizontal, 12)
-                metadata(document).padding(14)
+                metadata(document).padding(interface.spacing(14, minimum: 9))
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -47,26 +48,27 @@ struct ClipboardDetailView: View {
                 Circle().fill(Color(.sRGB, red: color.red, green: color.green, blue: color.blue, opacity: color.alpha))
                     .frame(width: 130, height: 130).overlay(Circle().strokeBorder(.white.opacity(0.6)))
                     .shadow(color: .black.opacity(0.16), radius: 8, y: 3)
-                Text(color.hex).font(.system(size: 20, weight: .semibold, design: .monospaced)).textSelection(.enabled)
+                Text(color.hex).deckFont(size: 20, weight: .semibold, design: .monospaced).textSelection(.enabled)
             }
         case .files(let files):
             ClipboardFileView(files: files)
         case .link(let url, let text):
             VStack(alignment: .leading, spacing: 16) {
-                Label(url.host ?? url.scheme ?? DeckL("链接"), systemImage: "link").font(.title3.weight(.medium))
-                ScrollView { Text(text).font(.system(size: 14)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                Label(url.host ?? url.scheme ?? DeckL("链接"), systemImage: "link").deckFont(.title3, weight: .medium)
+                ScrollView { Text(text).deckFont(size: 14).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                 Button(DeckL("在浏览器中打开", "Open in browser")) { NSWorkspace.shared.open(url) }
             }.padding(16)
         case .text(let text, let code):
             ClipboardRichTextView(text: NSAttributedString(string: text, attributes: [
-                .font: code ? NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular) : NSFont.systemFont(ofSize: 14),
+                .font: code ? NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
+                            : NSFont.systemFont(ofSize: 14),
                 .foregroundColor: NSColor.textColor
             ]), usesSystemBackground: true)
         }
     }
 
     private func metadata(_ document: ClipboardPreviewDocument) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: interface.spacing(7, minimum: 4)) {
             Divider()
             switch document.content {
             case .image(_, let info):
@@ -93,7 +95,7 @@ struct ClipboardDetailView: View {
             }
             if document.isTruncated {
                 Text(DeckL("已限制预览范围，复制仍保留完整的原始内容。", "Preview is limited; copying retains the complete original content."))
-                    .font(.caption).foregroundStyle(theme.secondary)
+                    .deckFont(.caption).foregroundStyle(theme.secondary)
             }
             Divider()
             HStack(spacing: 6) {
@@ -120,7 +122,7 @@ struct ClipboardDetailView: View {
                 Text(document.item.createdAt, format: .dateTime.year().month().day().hour().minute().second()).textSelection(.enabled)
             }
         }
-        .font(.system(size: 11.5))
+        .deckFont(size: 11.5)
     }
 
     private func infoRow(_ title: String, _ value: String) -> some View {
@@ -139,7 +141,7 @@ private struct ClipboardImageView: View {
             HStack {
                 Spacer()
                 Button(actualSize ? DeckL("适合窗口", "Fit to window") : DeckL("放大查看", "Zoom in")) { actualSize.toggle() }.buttonStyle(.plain)
-            }.font(.caption).padding(.horizontal, 8)
+            }.deckFont(.caption).padding(.horizontal, 8)
             if actualSize {
                 ScrollView([.horizontal, .vertical]) {
                     Image(nsImage: image).resizable().frame(width: image.size.width, height: image.size.height)
@@ -152,6 +154,7 @@ private struct ClipboardImageView: View {
 }
 
 struct ClipboardTableView: View {
+    @Environment(\.deckInterface) private var interface
     let table: ClipboardTable
     @Environment(\.deckTheme) private var theme
     private let width: CGFloat = 132
@@ -181,7 +184,7 @@ struct ClipboardTableView: View {
         .accessibilityLabel(DeckL("表格预览，可横向和纵向滚动", "Table preview, scroll horizontally and vertically"))
     }
     private func cell(_ value: String, width: CGFloat, height: CGFloat, header: Bool) -> some View {
-        Text(value).font(.system(size: 12, weight: header ? .semibold : .regular))
+        Text(value).deckFont(size: 12, weight: header ? .semibold : .regular)
             .lineLimit(5).textSelection(.enabled)
             .padding(.horizontal, 7).frame(width: width, height: height, alignment: .leading)
             .background(header ? theme.inset : Color.clear)
@@ -195,7 +198,7 @@ struct ClipboardTableView: View {
     }
     private func rowHeight(_ row: [String]) -> CGFloat {
         let lines = row.map { max($0.components(separatedBy: "\n").count, Int(ceil(Double($0.count) / 17))) }.max() ?? 1
-        return CGFloat(min(5, max(1, lines))) * 17 + 12
+        return CGFloat(min(5, max(1, lines))) * 17 + (interface.spacing(12, minimum: 6))
     }
     static func columnName(_ index: Int) -> String {
         var number = index + 1, result = ""
@@ -273,11 +276,11 @@ private struct ClipboardFileView: View {
                         Text(url.lastPathComponent).lineLimit(1)
                         Spacer()
                         Button(DeckL("在访达中显示", "Reveal in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                    }.font(.caption).padding(.horizontal, 8)
+                    }.deckFont(.caption).padding(.horizontal, 8)
                 } else {
                     Text(DeckL("原文件已移动或不可访问", "The original file has moved or is unavailable")).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                Text(url.path).font(.caption).textSelection(.enabled).padding(.horizontal, 8)
+                Text(url.path).deckFont(.caption).textSelection(.enabled).padding(.horizontal, 8)
             }
         }
         .onChange(of: files) { _ in selected = 0 }

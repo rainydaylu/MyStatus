@@ -18,9 +18,9 @@ struct BatteryCalibrationSettings: View {
                     .frame(width: 52, height: 52)
                     .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(DeckL("耗电估算校准", "Battery drain calibration")).font(.headline)
+                    Text(DeckL("耗电估算校准", "Battery drain calibration")).deckFont(.headline)
                     Text(DeckL("每分钟记录 · 每天校准", "Record each minute · calibrate daily"))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .deckFont(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Toggle(DeckL("启用耗电估算校准", "Enable battery drain calibration"), isOn: $enabled)
@@ -28,7 +28,7 @@ struct BatteryCalibrationSettings: View {
                     .accessibilityIdentifier("battery.calibration.enabled")
             }
             Text(DeckL("根据真实放电记录调整 %/h 换算。关闭后暂停记录与校准，保留已有数据，并使用基础估算。", "Adjust %/h conversion from measured discharge. Turning this off pauses recording and calibration, keeps existing data, and uses the base estimate."))
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .deckFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 methodChoice(.global, title: DeckL("简易", "Simple"), symbol: "slider.horizontal.3",
                              subtitle: DeckL("一个整体系数", "One global factor"))
@@ -43,12 +43,12 @@ struct BatteryCalibrationSettings: View {
                     Spacer()
                     Text(DeckLF("近 7 天 · %ld 条记录", "Last 7 days · %ld records", status.recordCount))
                         .foregroundStyle(.secondary)
-                }.font(.caption)
+                }.deckFont(.caption)
                 ProgressView(value: perApp ? min(1, Double(status.appWindowCount) / Double(AppCalibrationFit.minimumRows)) : status.evidence.progress)
                     .tint(enabled ? Color.accentColor : .gray)
                     .accessibilityLabel(DeckL("校准样本积累进度", "Calibration data collection progress"))
                 Text(DeckL("校准可能需要一天。", "Calibration may take a day."))
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .deckFont(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), alignment: .leading, spacing: 12) {
                 if perApp {
@@ -82,7 +82,7 @@ struct BatteryCalibrationSettings: View {
                     Text(perApp
                          ? DeckL("整机掉电率 = 共享基线 + 各 App 耗电率 × 各自系数。系数范围 0.5–1.5；负载高度同步的 App 暂不调整，留出数据验证误差下降后才更新。这些系数是估算值。", "Total drain = shared baseline + app rates × individual factors. Factors stay within 0.5–1.5. Highly correlated apps remain unchanged; updates require lower error on held-out data. Factors are estimates.")
                          : DeckL("系数 = 真实掉电量 ÷ 基础估计掉电量。只使用连续、未接电的放电区间；样本不足或结果异常时保留原系数。", "Factor = measured charge drop ÷ base estimated drop. Only continuous unplugged discharge intervals are used; insufficient or implausible data keeps the previous factor."))
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .deckFont(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }.padding(.top, 10)
             }
@@ -93,7 +93,7 @@ struct BatteryCalibrationSettings: View {
                 Button(DeckL("查看电量记录…", "Show battery records…")) {
                     NSWorkspace.shared.open(BatteryLearningStore.standardFolder)
                 }.buttonStyle(.link)
-            }.font(.caption)
+            }.deckFont(.caption)
         }
         .padding(.vertical, 8)
         .onAppear { store.sampler.setBatteryCalibrationDetailsVisible(true) }
@@ -119,15 +119,15 @@ struct BatteryCalibrationSettings: View {
         let current = store.snapshot.appEnergy.allEntries ?? store.snapshot.appEnergy.entries
         let paths = Set(learned.keys).union(current.prefix(5).map(\.bundlePath)).sorted()
         return VStack(alignment: .leading, spacing: 10) {
-            Text(DeckL("App 独立系数", "Per-app factors")).font(.subheadline.weight(.medium))
+            Text(DeckL("App 独立系数", "Per-app factors")).deckFont(.subheadline, weight: .medium)
             ForEach(paths, id: \.self) { path in
                 HStack(spacing: 8) {
                     Image(nsImage: DeckAppIcon.image(forPath: path)).resizable().frame(width: 32, height: 32)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(learned[path]?.name ?? current.first { $0.bundlePath == path }?.name ?? URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)
-                            .font(.callout).lineLimit(1)
+                            .deckFont(.callout).lineLimit(1)
                         Text(learned[path] == nil ? DeckL("等待足够的独立负载样本", "Waiting for independent workload data") : DeckL("已通过留出数据验证", "Validated on held-out data"))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .deckFont(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Text(String(format: "%.3f×", enabled ? learned[path]?.factor ?? 1.0 : 1.0)).monospacedDigit()
@@ -135,7 +135,7 @@ struct BatteryCalibrationSettings: View {
             }
             if paths.isEmpty {
                 Text(DeckL("下一次 App 能耗采样后显示条目；尚未拟合时系数为 1。", "Apps appear after the next energy sample; unfitted factors are 1."))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .deckFont(.caption).foregroundStyle(.secondary)
             }
         }.accessibilityIdentifier("battery.calibration.app-factors")
     }
@@ -148,8 +148,8 @@ struct BatteryCalibrationSettings: View {
                     .foregroundStyle(selected ? Color.accentColor : .secondary)
                     .frame(width: 40, height: 40)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.headline)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                    Text(title).deckFont(.headline)
+                    Text(subtitle).deckFont(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -167,8 +167,8 @@ struct BatteryCalibrationSettings: View {
 
     private func metric(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.system(size: 19, weight: .medium, design: .rounded)).monospacedDigit()
+            Text(title).deckFont(.caption).foregroundStyle(.secondary)
+            Text(value).deckFont(size: 19, weight: .medium, design: .rounded).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.7)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -178,7 +178,7 @@ struct BatteryCalibrationSettings: View {
             Text(label).foregroundStyle(.secondary)
             Spacer(minLength: 16)
             Text(value).multilineTextAlignment(.trailing).textSelection(.enabled)
-        }.font(.callout)
+        }.deckFont(.callout)
     }
 
     private func dateText(_ date: Date?) -> String {

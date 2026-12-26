@@ -120,7 +120,7 @@ struct MonitorHistoryCard<Value: Equatable>: View {
                 }
                 if plotted.allSatisfy(\.isEmpty) {
                     Text(DeckL("这一时段无样本", "No sample in this interval"))
-                        .font(.caption)
+                        .deckFont(.caption)
                         .foregroundStyle(theme.secondary)
                         .frame(maxWidth: .infinity, minHeight: compact ? 48 : 146)
                 } else {
@@ -152,7 +152,7 @@ struct MonitorHistoryCard<Value: Equatable>: View {
                             }
                         }
                     }
-                    .font(.caption2)
+                    .deckFont(.caption2)
                     .foregroundStyle(theme.secondary)
                 }
             }
@@ -208,7 +208,7 @@ struct MonitorHistoryCard<Value: Equatable>: View {
                 Text(DeckL("这一时段无样本", "No sample in this interval"))
             }
         }
-        .font(.caption.monospacedDigit())
+        .deckFont(.caption).monospacedDigit()
         .padding(7)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
         .allowsHitTesting(false)

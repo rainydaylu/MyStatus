@@ -18,6 +18,24 @@ import Testing
 }
 
 @MainActor @Suite(.serialized) struct ClipboardWindowTests {
+    @Test func displayChangeReleasesTheClipboardAndStopsTakingReturn() async throws {
+        _ = NSApplication.shared
+        let model = try await sampleModel()
+        defer { model.stop() }
+        let notifications = NotificationCenter()
+        let controller = ClipboardBrowserController(model: model, notificationCenter: notifications)
+        controller.show()
+        defer { controller.close() }
+        let window = try #require(NSApp.windows.first { $0.isVisible && $0.frame == controller.shelfFrame })
+        #expect(controller.isOpen)
+        notifications.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        #expect(!controller.isOpen)
+        let enter = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 1,
+            windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+            isARepeat: false, keyCode: UInt16(kVK_Return)))
+        #expect(controller.handle(enter) === enter)
+    }
+
     private func sampleModel() async throws -> ClipboardModel {
         let model = ClipboardModel()
         model.start(host: ClipboardWindowTestHost(), pluginID: "clipboard.window.tests")
@@ -38,7 +56,8 @@ import Testing
         throw CocoaError(.coderValueNotFound)
     }
 
-    @Test func doubleClickCopiesOnceAndClosesBothWindows() async throws {
+    @Test(arguments: [50, 75, 100, 125])
+    func doubleClickCopiesOnceAndClosesBothWindows(percent: Int) async throws {
         _ = NSApplication.shared
         let model = try await sampleModel()
         defer { model.stop() }
@@ -46,7 +65,8 @@ import Testing
         var copies = 0
         model.onCopied = { copies += 1 }
         let controller = ClipboardBrowserController(model: model)
-        controller.show()
+        let interface = DeckInterface(scalePercent: percent)
+        controller.show(interface: interface)
         defer { controller.close() }
         let shelf = try #require(NSApp.windows.first { $0.isVisible && $0.frame == controller.shelfFrame })
         try await waitForRows(model, ids: [item.id])
@@ -55,8 +75,8 @@ import Testing
         #expect(controller.isPreviewVisible)
         func release(_ clicks: Int, y: CGFloat? = nil) throws -> NSEvent {
             try #require(NSEvent.mouseEvent(with: .leftMouseUp,
-                location: CGPoint(x: controller.shelfFrame.minX - shelf.frame.minX + row.midX,
-                                  y: controller.shelfFrame.maxY - shelf.frame.minY - (y ?? row.midY)), modifierFlags: [],
+                location: CGPoint(x: controller.shelfFrame.minX - shelf.frame.minX + interface.points(row.midX),
+                                  y: controller.shelfFrame.maxY - shelf.frame.minY - interface.points(y ?? row.midY)), modifierFlags: [],
                 timestamp: 0, windowNumber: shelf.windowNumber, context: nil,
                 eventNumber: clicks, clickCount: clicks, pressure: 0))
         }
@@ -104,12 +124,14 @@ import Testing
         }
     }
 
-    @Test func hoveringRealRenderedRowsShowsPreviewInsideTheSameWindow() async throws {
+    @Test(arguments: [50, 75, 100, 125])
+    func hoveringRealRenderedRowsShowsPreviewInsideTheSameWindow(percent: Int) async throws {
         _ = NSApplication.shared
         let model = try await sampleModel()
         defer { model.stop() }
         let controller = ClipboardBrowserController(model: model)
-        controller.show()
+        let interface = DeckInterface(scalePercent: percent)
+        controller.show(interface: interface)
         defer { controller.close() }
         let rows = Array(model.items.prefix(3))
         #expect(rows.count == 3)
@@ -119,7 +141,7 @@ import Testing
         let firstRow = try #require(model.previewRowFrames[rows[0].id])
         let thirdRow = try #require(model.previewRowFrames[rows[2].id])
         #expect(model.previewListFrame.height > 0)
-        let pointer = CGPoint(x: frame.minX + firstRow.midX, y: frame.maxY - firstRow.midY)
+        let pointer = CGPoint(x: frame.minX + interface.points(firstRow.midX), y: frame.maxY - interface.points(firstRow.midY))
         controller.trackPointer(at: pointer)
         #expect(model.selectedID == rows[0].id)
         #expect(controller.isOpen)
@@ -134,7 +156,7 @@ import Testing
         controller.trackPointer(at: pointer)
         #expect(model.selectedID == rows[1].id)
         #expect(controller.isPreviewVisible)
-        controller.trackPointer(at: CGPoint(x: frame.minX + thirdRow.midX, y: frame.maxY - thirdRow.midY))
+        controller.trackPointer(at: CGPoint(x: frame.minX + interface.points(thirdRow.midX), y: frame.maxY - interface.points(thirdRow.midY)))
         #expect(model.selectedID == rows[2].id)
         #expect(controller.isPreviewVisible)
         model.isPreviewExpanded = false
