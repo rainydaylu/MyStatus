@@ -216,6 +216,17 @@ final class PluginManager: ObservableObject {
         contentVersion += 1
     }
 
+    func setCardSize(_ size: PanelCardSize, for section: String) {
+        guard PanelTileLayout.sizes(for: section).contains(size), panelLayout.size(for: section) != size else { return }
+        // Keep the width preference readable by older versions. Half-width
+        // cards remember the last full-width layout until it is changed.
+        if size != .small, PanelTileLayout.threeSizeSections.contains(section) {
+            defaults.set(size == .medium, forKey: PanelTileLayout.mediumKey(section))
+        }
+        defaults.set(size != .small, forKey: PanelTileLayout.fullWidthKey(section))
+        contentVersion += 1
+    }
+
     func movePanelEntry(_ id: String, onto target: String, after: Bool? = nil) {
         let entries = panelEntries
         guard id != target, let from = entries.firstIndex(where: { $0.id == id }),

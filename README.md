@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <em>v1.5.0 · Apple silicon Macs (M1 or newer) · macOS 13 or later</em>
+  <em>v1.5.2 · Apple silicon Macs (M1 or newer) · macOS 13 or later</em>
   <br>
   <a href="README.zh-CN.md">简体中文</a>
 </p>
@@ -62,8 +62,8 @@ Right-click the MyStatus menu bar icon and choose **Check for Updates…** to ch
 | **CPU** | The bars show recent activity. Blue is work done by your apps and pink is work done by the system. The small rings show individual cores. Hover over the card for CPU and GPU details. |
 | **Memory** | The two rings show memory pressure and memory use. If your Mac feels slow, start with pressure. It shows how hard macOS is working to make room for your apps. The detail view breaks down app, wired, and compressed memory and shows swap use. |
 | **Uptime** | See how long your Mac has been running. Open the card for the date and time of the last startup. |
-| **Disk** | See available space on your startup disk and one connected external disk, even at half width. Hover over the card to check individual volumes, per-process disk activity where available, and read/write history. |
-| **Network** | See your current upload and download rates and their recent history. The detail pane shows traffic totals since launch, the active interfaces, and network activity by process where available. |
+| **Disk** | See free space on your startup disk and one connected external disk. The Small card stacks both drives. Large adds live read and write speeds and a one-minute activity graph. Hover for details on each volume and disk activity by process where available. |
+| **Network** | Small shows live upload and download rates. Medium adds a compact graph, and Large shows the full graph. Each direction has its own scale. Open the details for traffic totals, active interfaces, and network activity by process where available. |
 | **Sensors and battery** | Check temperatures, fan speeds, charge, and battery health when your Mac reports them. Hover over a fan or sensor reading for its history. Fan controls separate live RPM, control mode, and target speed, with compact controls in the main-panel details and larger controls in Settings. Slider changes apply automatically after release. Firmware target readback is confirmed over a short interval before a failed write is rolled back; the reset control appears as soon as a slider interaction begins. The compact flyout uses one icon-free line for each fan name, mode, and RPM. Return to Auto replaces the automatic status after a manual adjustment and stays hidden in automatic mode; Settings uses a larger button when needed. Battery runtime or charging time is displayed as a prominent text row in the charge card, with no added background. Battery details show cycle count, a compact power-flow diagram in the second card, and a bottom list of the top five apps by estimated battery percent per hour. App rates use a one-minute CPU/GPU/Neural Engine energy average, including helpers. Cached results open immediately, with an update time and a total estimated 1h drain in the header. While hidden, one one-minute measurement is taken every five minutes; battery details update every minute while open. Display and other shared hardware power are listed separately; individual fan watts are unavailable. Existing battery readings are saved locally about every minute. Once a day, sufficient unplugged discharge data from the previous seven days updates one proportional calibration factor; otherwise the previous factor is kept. Settings → Battery offers Simple (global proportional calibration) or Precise (automatic per-app factors), with an on/off switch, collection progress, and fit details. Per-app calibration uses a bounded linear fit with a separate shared-load baseline, rejects highly correlated app workloads, and requires improved held-out prediction error before updating factors. Unfitted apps use 1. Turning calibration off pauses recording and fitting, keeps history, and restores the base estimate. |
 
 In a detail pane, hover over a supported chart or reading to open a larger history view. Choose a time range from 1 minute to 5 hours where available, then move the pointer over the chart to inspect a sample.
@@ -108,9 +108,9 @@ Use **Edit Controls** to turn cards on or off and drag sections into the order y
 - **Spacing** ranges from 50% to 100%. Lower values bring the cards closer together and adjust their corners and shadows. At 100%, the panel keeps its original layout.
 - **Window size** ranges from 50% to 125%. It scales the panel, details, clipboard windows and volume and brightness overlays, including text and icons. The settings window stays the same size.
 
-Click **Arrange ›** at the top right of Settings to open the live preview. Drag a card to move it. The sidebar follows the new order. To resize a card, select it and drag its lower-right handle left for half width or right for full width. The preview animates as you drag and saves the width when you release. Click **Arrange ‹** to close it.
+Click **Arrange ›** at the top right of Settings to open the live preview. Drag a card to reorder it. The sidebar updates as you move cards. Select a card to choose its size at the top of the preview, or drag its lower-right handle. Release to save. Click **Arrange ‹** to close the preview.
 
-You can also choose **Half** or **Full** under **Card width** in a section’s settings. Two adjacent half-width cards share a row.
+You can also choose **Display → Card size** in each section. Two **Small** cards can share a row. **Medium** spans the row. CPU, Memory, Disk, Network, and Sensors also offer **Large** for more detail. Their Medium cards all have the same height. Upgrading preserves your existing sizes and order.
 
 Use **Show in menu bar** in each section or **Menu bar readings** to choose live readings independently of the main panel. Network speed is on by default. CPU and memory can be enabled separately. The clipboard shortcut opens your history directly.
 

@@ -194,8 +194,38 @@ private struct CoreLegends: View {
     }
 }
 
+/// A horizontal gauge fits the disk row's 38-point content area.
+private struct MonitorMetric<Center: View>: View {
+    let title: String
+    let value: String
+    let segments: [(value: Double, color: Color)]
+    var diameter = PanelTileLayout.mediumContentHeight
+    @ViewBuilder let center: () -> Center
+    @Environment(\.deckTheme) private var theme
+
+    var body: some View {
+        HStack(spacing: diameter < 38 ? 6 : 9) {
+            DeckRing(segments: segments, lineWidth: diameter < 38 ? 3 : 3.5) {
+                center()
+                    .deckFont(size: 10.5, weight: .semibold)
+                    .monospacedDigit()
+                    .foregroundStyle(theme.primary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(width: diameter, height: diameter)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).deckFont(size: 12, weight: .semibold).foregroundStyle(theme.primary)
+                Text(value).deckFont(size: 12).monospacedDigit().foregroundStyle(theme.secondary)
+            }
+            .lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct CPURow: View {
-    @Environment(\.isHalfWidthPanelTile) private var half
+    @Environment(\.panelCardSize) private var size
     @Environment(\.deckInterface) private var interface
     @ObservedObject var store: SystemStore
     @Environment(\.deckTheme) private var theme
@@ -203,9 +233,20 @@ private struct CPURow: View {
     var body: some View {
         let snapshot = store.snapshot
         let cpu = snapshot.cpu
-        if half {
+        switch size {
+        case .small:
             PanelTileLabel(title: "CPU", value: Format.percent(cpu.total), symbol: "cpu")
-        } else {
+        case .medium:
+            HStack(spacing: 12) {
+                MonitorMetric(title: "CPU",
+                              value: frequencyAndTemperature(snapshot.soc.cpuFrequencyMHz, snapshot.sensors.average(.cpu)),
+                              segments: [(cpu.user, theme.accent), (cpu.system, theme.magenta)]) {
+                    Text(Format.percent(cpu.total))
+                }
+                DeckBarGraph(lower: store.history.cpuUser, upper: store.history.cpuSystem, capacity: 32)
+                    .frame(width: 104, height: 32)
+            }
+        case .large:
             VStack(alignment: .leading, spacing: interface.spacing(7, minimum: 4)) {
                 DeckTitleRow("CPU", value: frequencyAndTemperature(snapshot.soc.cpuFrequencyMHz, snapshot.sensors.average(.cpu)))
                 DeckBarGraph(lower: store.history.cpuUser, upper: store.history.cpuSystem, capacity: History.capacity)
@@ -316,12 +357,37 @@ private struct MemoryRings: View {
     @Environment(\.deckInterface) private var interface
     let memory: MemoryStats
     var drilldowns: SystemStore? = nil
+    var medium = false
     @Environment(\.deckTheme) private var theme
 
-    var body: some View {
+    private var usage: [(value: Double, color: Color)] {
         let total = Double(max(1, memory.total))
+        return [(Double(memory.app) / total, theme.accent),
+                (Double(memory.wired) / total, theme.magenta),
+                (Double(memory.compressed) / total, theme.amber)]
+    }
+
+    var body: some View {
+        if medium {
+            HStack(spacing: 9) {
+                MonitorMetric(title: DeckL("内存压力", "Pressure"), value: pressureLabel,
+                              segments: [(memory.pressure, pressureColor)]) {
+                    Text(Format.percent(memory.pressure))
+                }
+                Rectangle().fill(theme.track).frame(width: 1, height: 26)
+                MonitorMetric(title: DeckL("已用内存", "Used memory"),
+                              value: Format.bytes(memory.used, binary: true), segments: usage) {
+                    Text(Format.percent(memory.usedFraction))
+                }
+            }
+        } else {
+            largeRings
+        }
+    }
+
+    private var largeRings: some View {
         let diameter: CGFloat = interface.spacing(108, minimum: 92)
-        HStack(spacing: 0) {
+        return HStack(spacing: 0) {
             ringLink(isPressure: true) {
                 DeckRing(value: memory.pressure, color: pressureColor) {
                     DeckRingPercent(memory.pressure, caption: DeckL("压力"))
@@ -330,11 +396,7 @@ private struct MemoryRings: View {
                 .frame(maxWidth: .infinity)
             }
             ringLink(isPressure: false) {
-                DeckRing(segments: [
-                    (Double(memory.app) / total, theme.accent),
-                    (Double(memory.wired) / total, theme.magenta),
-                    (Double(memory.compressed) / total, theme.amber)
-                ]) {
+                DeckRing(segments: usage) {
                     DeckRingPercent(memory.usedFraction, caption: DeckL("内存"))
                 }
                 .frame(width: diameter, height: diameter)
@@ -357,6 +419,15 @@ private struct MemoryRings: View {
         }
     }
 
+    private var pressureLabel: String {
+        guard memory.total > 0 else { return "—" }
+        switch memory.pressureLevel {
+        case 4: return DeckL("严重", "Critical")
+        case 2: return DeckL("偏高", "Elevated")
+        default: return DeckL("正常", "Normal")
+        }
+    }
+
     private var pressureColor: Color {
         switch memory.pressureLevel {
         case 4: theme.negative
@@ -367,14 +438,14 @@ private struct MemoryRings: View {
 }
 
 private struct MemoryRow: View {
-    @Environment(\.isHalfWidthPanelTile) private var half
+    @Environment(\.panelCardSize) private var size
     @ObservedObject var store: SystemStore
 
     var body: some View {
-        if half {
+        if size == .small {
             PanelTileLabel(title: DeckL("内存"), value: Format.percent(store.snapshot.memory.usedFraction), symbol: "memorychip")
         } else {
-            MemoryRings(memory: store.snapshot.memory)
+            MemoryRings(memory: store.snapshot.memory, medium: size == .medium)
         }
     }
 }
@@ -477,7 +548,7 @@ private struct VolumeLine: View {
                     .monospacedDigit()
                     .foregroundStyle(theme.primary)
             }
-            .frame(width: 38, height: 38)
+            .frame(width: PanelTileLayout.mediumContentHeight, height: PanelTileLayout.mediumContentHeight)
             VStack(alignment: .leading, spacing: 1) {
                 Text(volume.name)
                     .deckFont(size: 13)
@@ -497,7 +568,29 @@ private struct VolumeLine: View {
 private struct DiskRow: View {
     @ObservedObject var store: SystemStore
 
-    var body: some View { DiskTileContent(disk: store.snapshot.disk) }
+    @Environment(\.panelCardSize) private var size
+    @Environment(\.deckInterface) private var interface
+    @Environment(\.deckTheme) private var theme
+
+    var body: some View {
+        let disk = store.snapshot.disk
+        if size == .large {
+            // I/O is measured for the whole Mac, independently of the volumes.
+            let chart = store.history.diskActivity.measuredBins(seconds: 60, count: 60)
+            VStack(spacing: interface.spacing(10, minimum: 5)) {
+                DiskTileContent(disk: disk)
+                    .frame(height: PanelTileLayout.mediumContentHeight)
+                HStack(spacing: 14) {
+                    DeckLegendDot(DeckL("读取"), Format.speed(disk.readBytesPerSecond), color: theme.magenta)
+                    DeckLegendDot(DeckL("写入"), Format.speed(disk.writeBytesPerSecond), color: theme.accent)
+                }
+                TransferRatePlot(upper: chart.first, lower: chart.second, floor: 1_000_000)
+                    .frame(height: interface.spacing(76, minimum: 58))
+            }
+        } else {
+            DiskTileContent(disk: disk)
+        }
+    }
 }
 
 struct DiskTileContent: View {
@@ -682,37 +775,69 @@ final class NetworkPlugin: BuiltInPlugin {
     }
 }
 
-private struct NetworkGraph: View {
-    @ObservedObject var store: SystemStore
-    let height: CGFloat
-    @Environment(\.deckTheme) private var theme
-
-    var body: some View {
-        let network = store.snapshot.network
-        VStack(spacing: 7) {
-            HStack(spacing: 8) {
-                DeckStat(Format.speed(network.uploadBytesPerSecond), label: DeckL("上传"), color: theme.magenta)
-                DeckStat(Format.speed(network.downloadBytesPerSecond), label: DeckL("下载"), color: theme.accent)
-            }
-            DeckMirrorGraph(upper: store.history.upload, lower: store.history.download, floor: 64_000, capacity: History.capacity)
-                .frame(height: height)
+extension History {
+    // The mirrored chart accepts one range. Scale the visible samples on
+    // each side independently so a large download never hides an upload.
+    func networkBars(capacity: Int) -> (upload: [Double], download: [Double]) {
+        func scaled(_ series: [Double]) -> [Double] {
+            let visible = Array(series.suffix(capacity))
+            let range = TransferRateScale(values: visible, floor: 64_000)
+            return visible.map { $0.isFinite ? max(0, $0) / range.maximum : 0 }
         }
+        return (scaled(upload), scaled(download))
     }
 }
 
 private struct NetworkRow: View {
-    @Environment(\.isHalfWidthPanelTile) private var half
+    @Environment(\.panelCardSize) private var size
     @Environment(\.deckInterface) private var interface
+    @Environment(\.deckTheme) private var theme
     @ObservedObject var store: SystemStore
 
     var body: some View {
-        if half {
-            let network = store.snapshot.network
-            PanelTileLabel(title: "↓ \(Format.speed(network.downloadBytesPerSecond))",
-                           value: "↑ \(Format.speed(network.uploadBytesPerSecond))", symbol: "network")
-        } else {
-            NetworkGraph(store: store, height: interface.spacing(46, minimum: 32))
+        let network = store.snapshot.network
+        let upload = Format.speed(network.uploadBytesPerSecond)
+        let download = Format.speed(network.downloadBytesPerSecond)
+        switch size {
+        case .small:
+            PanelTileLabel(title: "↓ \(download)", value: "↑ \(upload)", symbol: "network")
+        case .medium:
+            HStack(spacing: 12) {
+                VStack(spacing: 3) {
+                    rate(DeckL("上传"), upload, symbol: "arrow.up", color: theme.magenta)
+                    rate(DeckL("下载"), download, symbol: "arrow.down", color: theme.accent)
+                }
+                graph(capacity: 32).frame(width: 104, height: 34)
+            }
+        case .large:
+            VStack(spacing: 7) {
+                HStack(spacing: 8) {
+                    DeckStat(upload, label: DeckL("上传"), color: theme.magenta)
+                    DeckStat(download, label: DeckL("下载"), color: theme.accent)
+                }
+                graph(capacity: History.capacity)
+                    .frame(height: interface.spacing(46, minimum: 32))
+            }
         }
+    }
+
+    private func rate(_ label: String, _ value: String, symbol: String, color: Color) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).deckFont(size: 11, weight: .bold)
+                .foregroundStyle(color).frame(width: 12).accessibilityHidden(true)
+            Text(label).deckFont(size: 12).foregroundStyle(theme.secondary)
+            Spacer(minLength: 0)
+            Text(value).deckFont(size: 12.5, weight: .semibold).monospacedDigit()
+                .foregroundStyle(theme.primary).layoutPriority(1)
+        }
+        .lineLimit(1).minimumScaleFactor(0.8)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func graph(capacity: Int) -> some View {
+        let bars = store.history.networkBars(capacity: capacity)
+        return DeckMirrorGraph(upper: bars.upload, lower: bars.download, floor: 1, capacity: capacity)
+            .accessibilityHidden(true)
     }
 }
 
@@ -854,8 +979,24 @@ private struct SensorRing: View {
     }
 }
 
+extension SystemSnapshot {
+    /// Leave one position for the fan when available. Some Macs do not
+    /// publish GPU temperature, so label every fallback by its actual source.
+    var panelTemperatures: [(group: TemperatureReading.Group, celsius: Double)] {
+        let limit = sensors.fans.isEmpty ? 3 : 2
+        var result: [(TemperatureReading.Group, Double)] = []
+        for group in [TemperatureReading.Group.cpu, .gpu, .storage, .battery, .soc] {
+            let value = sensors.average(group) ?? (group == .battery ? battery.temperatureCelsius : nil)
+            if let value, value.isFinite { result.append((group, value)) }
+            if result.count == limit { break }
+        }
+        return result
+    }
+}
+
 private struct SensorsRow: View {
-    @Environment(\.isHalfWidthPanelTile) private var half
+    @Environment(\.panelCardSize) private var size
+    @Environment(\.deckTheme) private var theme
     @Environment(\.deckInterface) private var interface
     @ObservedObject var store: SystemStore
 
@@ -863,9 +1004,29 @@ private struct SensorsRow: View {
         let snapshot = store.snapshot
         let sensors = snapshot.sensors
         let busiestFan = sensors.fans.max { $0.rpm < $1.rpm }
-        if half {
+        switch size {
+        case .small:
             PanelTileLabel(title: DeckL("传感器"), value: "CPU " + Format.degrees(sensors.average(.cpu)), symbol: "thermometer.medium")
-        } else {
+        case .medium:
+            HStack(spacing: 6) {
+                let temperatures = snapshot.panelTemperatures
+                if temperatures.isEmpty {
+                    MonitorMetric(title: DeckL("传感器"), value: "—", segments: [], diameter: 30) {
+                        Image(systemName: "thermometer.medium").accessibilityHidden(true)
+                    }
+                }
+                ForEach(temperatures, id: \.group) { item in
+                    temperature(item.group, item.celsius)
+                }
+                if let fan = busiestFan {
+                    MonitorMetric(title: DeckL("风扇"), value: fan.isOff ? DeckL("关") : "\(Int(fan.rpm)) rpm",
+                                  segments: [(fan.fraction, theme.accent)], diameter: 30) {
+                        Image(systemName: "fanblades").accessibilityHidden(true)
+                    }
+                    .frame(width: 100, alignment: .leading)
+                }
+            }
+        case .large:
             VStack(alignment: .leading, spacing: interface.spacing(8, minimum: 4)) {
                 VStack(alignment: .leading, spacing: interface.spacing(3, minimum: 1)) {
                     DeckTitle(DeckL("传感器"))
@@ -898,6 +1059,20 @@ private struct SensorsRow: View {
                     )
                 }
             }
+        }
+    }
+
+    private func temperature(_ group: TemperatureReading.Group, _ value: Double) -> some View {
+        let symbol: String = switch group {
+        case .cpu: "cpu"
+        case .gpu: "display"
+        case .storage: "internaldrive"
+        case .battery: "battery.75percent"
+        case .soc, .board: "memorychip"
+        }
+        return MonitorMetric(title: group == .storage ? "SSD" : group.title, value: Format.degrees(value),
+                             segments: [(value / 100, theme.accent)], diameter: 30) {
+            Image(systemName: symbol).accessibilityHidden(true)
         }
     }
 }

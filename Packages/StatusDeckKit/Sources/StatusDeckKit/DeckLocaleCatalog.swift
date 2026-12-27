@@ -21,9 +21,10 @@ Spacing|Espacement|Abstände|間隔|간격
 Window size|Taille des fenêtres|Fenstergröße|ウインドウサイズ|창 크기
 Reset to 100%|Rétablir 100 %|Auf 100 % zurücksetzen|100%に戻す|100%로 재설정
 Lower spacing brings cards closer. Window size scales text and icons. Settings stays the same size.|Réduisez l’espacement pour rapprocher les cartes. La taille des fenêtres ajuste aussi le texte et les icônes. Les réglages gardent leur taille.|Kleinere Abstände rücken die Karten zusammen. Die Fenstergröße skaliert Text und Symbole mit. Die Einstellungen bleiben gleich groß.|間隔を下げるとカードが詰まります。文字とアイコンもウインドウと一緒に拡大・縮小されます。設定画面のサイズは変わりません。|간격을 줄이면 카드가 가까워집니다. 텍스트와 아이콘도 창과 함께 조절되며 설정 창 크기는 유지됩니다.
-Card width|Largeur de carte|Kartenbreite|カードの幅|카드 너비
-Half|Moitié|Halb|半分|절반
-Full|Entière|Voll|全幅|전체
+Card size|Taille de carte|Kartengröße|カードサイズ|카드 크기
+Small|Petit|Klein|小|소
+Medium|Moyen|Mittel|中|중
+Large|Grand|Groß|大|대
 Display|Affichage|Anzeige|表示|표시
 Show in menu bar|Afficher dans la barre des menus|In der Menüleiste anzeigen|メニューバーに表示|메뉴 막대에 표시
 Show uptime in the menu bar|Afficher la durée de fonctionnement dans la barre des menus|Laufzeit in der Menüleiste anzeigen|メニューバーに稼働時間を表示|메뉴 막대에 가동 시간 표시

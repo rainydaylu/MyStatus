@@ -105,7 +105,7 @@ struct SettingsRootView: View {
             ToolbarItem(placement: .primaryAction) {
                 let action = editor.isPresented
                     ? DeckL("收起排序", "Close editor")
-                    : DeckL("展开排序，调整面板顺序和卡片宽度", "Arrange and resize cards")
+                    : DeckL("展开排序，调整面板顺序和卡片大小", "Arrange and resize cards")
                 Button {
                     editor.toggle(reduceMotion: reduceMotion)
                 } label: {
@@ -256,7 +256,7 @@ private struct PluginDetail: View {
                 let sectionID = entry.isExternal ? nil : entry.id.split(separator: ".").last.map(String.init)
                 Section(DeckL("显示", "Display")) {
                     if let sectionID, PanelTileLayout.flexibleSections.contains(sectionID) {
-                        SectionWidthSetting(id: sectionID, manager: manager)
+                        SectionSizeSetting(id: sectionID, manager: manager)
                     }
                     if let sectionID, let option = StatsPillOption(rawValue: sectionID) {
                         StatusReadoutToggle(manager: manager, option: option,
@@ -433,20 +433,30 @@ struct InterfaceSettings: View {
     }
 }
 
-private struct SectionWidthSetting: View {
+struct CardSizePicker: View {
+    let id: String
+    @Binding var selection: PanelCardSize
+
+    var body: some View {
+        Picker(DeckL("卡片大小", "Card size"), selection: $selection) {
+            ForEach(PanelTileLayout.sizes(for: id), id: \.self) { size in
+                Text(size.title).tag(size)
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+}
+
+private struct SectionSizeSetting: View {
     let id: String
     @ObservedObject var manager: PluginManager
 
     var body: some View {
-        Picker(DeckL("卡片宽度", "Card width"), selection: Binding(
-            get: { !manager.panelLayout.usesHalfWidth(id) },
-            set: { manager.setFullWidth($0, for: id) }
-        )) {
-            Text(DeckL("半格", "Half")).tag(false)
-            Text(DeckL("一格", "Full")).tag(true)
-        }
-        .pickerStyle(.segmented)
-        .accessibilityIdentifier("settings.width.\(id)")
+        CardSizePicker(id: id, selection: Binding(
+            get: { manager.panelLayout.size(for: id) },
+            set: { manager.setCardSize($0, for: id) }
+        ))
+        .accessibilityIdentifier("settings.size.\(id)")
     }
 }
 

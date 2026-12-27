@@ -646,9 +646,24 @@ private struct PanelColumn: View {
     }
 }
 
+enum PanelCardSize: Int, CaseIterable {
+    case small, medium, large
+
+    var title: String {
+        switch self {
+        case .small: DeckL("小", "Small")
+        case .medium: DeckL("中", "Medium")
+        case .large: DeckL("大", "Large")
+        }
+    }
+}
+
 struct PanelTileLayout: Equatable {
     let interface: DeckInterface
     let fullWidth: Set<String>
+    let mediumSections: Set<String>
+    // The original single-disk gauge is 38 pt high, plus the regular card insets.
+    static let mediumContentHeight: CGFloat = 38
     let width = DeckTheme.panelWidth
     let spacing: CGFloat
     let halfHeight: CGFloat
@@ -664,12 +679,18 @@ struct PanelTileLayout: Equatable {
             let key = Self.fullWidthKey(id)
             return defaults.object(forKey: key) == nil ? Self.defaultFullWidth.contains(id) : defaults.bool(forKey: key)
         }
-        self.init(DeckInterface(defaults: defaults), fullWidth: expanded)
+        let medium = Self.threeSizeSections.filter { id in
+            let key = Self.mediumKey(id)
+            return defaults.object(forKey: key) == nil ? Self.defaultMedium.contains(id) : defaults.bool(forKey: key)
+        }
+        self.init(DeckInterface(defaults: defaults), fullWidth: expanded, mediumSections: medium)
     }
 
-    init(_ interface: DeckInterface = DeckInterface(), fullWidth: Set<String> = defaultFullWidth) {
+    init(_ interface: DeckInterface = DeckInterface(), fullWidth: Set<String> = defaultFullWidth,
+         mediumSections: Set<String> = defaultMedium) {
         self.interface = interface
         self.fullWidth = fullWidth
+        self.mediumSections = mediumSections.intersection(Self.threeSizeSections)
         spacing = interface.spacing(12, minimum: 4)
         // Sizes here are in the panel's logical coordinate space.
         halfHeight = interface.spacing(65, minimum: 44)
@@ -695,6 +716,44 @@ struct PanelTileLayout: Equatable {
         "uptime", "display", "sound", "mediakeys", "cpu", "memory", "disk", "network", "sensors", "clipboard"
     ]
     static let flexibleSections = alwaysIconTiles.union(defaultFullWidth)
+    static let threeSizeSections: Set<String> = ["cpu", "memory", "disk", "network", "sensors"]
+
+    static func sizes(for id: String) -> [PanelCardSize] {
+        guard flexibleSections.contains(id) else { return [] }
+        return threeSizeSections.contains(id) ? PanelCardSize.allCases : [.small, .medium]
+    }
+
+    // Older installations only record width. Their full disk row was already
+    // medium, and the other monitors showed the large variant.
+    static let defaultMedium: Set<String> = ["disk"]
+    static func mediumKey(_ id: String) -> String { "panel.medium.\(id)" }
+    func size(for id: String) -> PanelCardSize {
+        if usesHalfWidth(id) { return .small }
+        if Self.threeSizeSections.contains(id) { return mediumSections.contains(id) ? .medium : .large }
+        return Self.flexibleSections.contains(id) ? .medium : .large
+    }
+
+    func nextSize(for id: String) -> PanelCardSize {
+        let current = size(for: id)
+        let choices = Self.sizes(for: id)
+        guard let index = choices.firstIndex(of: current) else { return current }
+        return choices[(index + 1) % choices.count]
+    }
+
+    func preview(_ interface: DeckInterface, resizing: (id: String, size: PanelCardSize)?) -> Self {
+        var wide = fullWidth
+        var medium = mediumSections
+        if let (id, size) = resizing, Self.sizes(for: id).contains(size) {
+            if size == .small {
+                wide.remove(id)
+            } else {
+                wide.insert(id)
+                if size == .medium { medium.insert(id) } else { medium.remove(id) }
+            }
+        }
+        return Self(interface, fullWidth: wide, mediumSections: medium)
+    }
+
     static func fullWidthKey(_ id: String) -> String { "panel.fullWidth.\(id)" }
 
     static func isHalfWidth(_ sectionID: String, fullWidth: Set<String> = defaultFullWidth) -> Bool {
@@ -916,8 +975,8 @@ private struct PanelFooter: View {
     }
 }
 
-private struct HalfWidthPanelTileKey: EnvironmentKey {
-    static let defaultValue = false
+private struct PanelCardSizeKey: EnvironmentKey {
+    static let defaultValue = PanelCardSize.large
 }
 
 private struct OpenPanelDetailKey: EnvironmentKey {
@@ -925,10 +984,12 @@ private struct OpenPanelDetailKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    var isHalfWidthPanelTile: Bool {
-        get { self[HalfWidthPanelTileKey.self] }
-        set { self[HalfWidthPanelTileKey.self] = newValue }
+    var panelCardSize: PanelCardSize {
+        get { self[PanelCardSizeKey.self] }
+        set { self[PanelCardSizeKey.self] = newValue }
     }
+
+    var isHalfWidthPanelTile: Bool { panelCardSize == .small }
 
     var openPanelDetail: (() -> Void)? {
         get { self[OpenPanelDetailKey.self] }
@@ -946,7 +1007,10 @@ struct PanelRow: View {
     @Environment(\.deckTheme) private var theme
 
     var body: some View {
-        let halfWidth = tiles.usesHalfWidth(section.id)
+        let size = tiles.size(for: section.id)
+        let halfWidth = size == .small
+        // Two-size controls keep their original full-width content height.
+        let mediumMonitor = size == .medium && PanelTileLayout.threeSizeSections.contains(section.id)
         let iconTile = tiles.usesIconTile(section.id)
         let split = section.id == "wifi" || section.id == "battery"
             || (halfWidth && ["display", "sound", "mediakeys"].contains(section.id))
@@ -964,6 +1028,7 @@ struct PanelRow: View {
             } else if wholeRowButton {
                 Button(action: onOpenDetail) {
                     section.row
+                        .frame(height: mediumMonitor ? PanelTileLayout.mediumContentHeight : nil)
                         .padding(.horizontal, iconTile ? PanelTileIconMetrics(tiles.interface).inset : tiles.horizontalInset)
                         .padding(.vertical, iconTile ? 0 : tiles.verticalInset)
                         .frame(width: halfWidth ? tiles.halfWidth : tiles.width,
@@ -977,9 +1042,9 @@ struct PanelRow: View {
                     .padding(.vertical, tiles.verticalInset)
             }
         }
-            .environment(\.isHalfWidthPanelTile, halfWidth)
+            .environment(\.panelCardSize, size)
             .environment(\.openPanelDetail, section.detail == nil ? nil : onOpenDetail)
-            .modifier(EditorRowTransition(editorSelected: editorSelected, half: halfWidth, tiles: tiles))
+            .modifier(EditorRowTransition(editorSelected: editorSelected, size: size, tiles: tiles))
             .frame(maxWidth: halfWidth ? tiles.halfWidth : .infinity, alignment: .leading)
             .contentShape(shape)
             .onTapGesture {

@@ -121,6 +121,16 @@ enum PanelEditorGrid {
         }?.key
     }
 
+    /// Measure from mouse-down, even while the card beneath the grip animates.
+    /// A short drag changes one level. A longer drag can cross both levels.
+    static func resized(size: PanelCardSize, translation: CGSize) -> PanelCardSize {
+        let motion = abs(translation.height) > abs(translation.width) ? translation.height : translation.width
+        guard abs(motion) > 14 else { return size }
+        let steps = abs(motion) >= 90 ? 2 : 1
+        let next = size.rawValue + (motion > 0 ? steps : -steps)
+        return PanelCardSize(rawValue: next) ?? (motion > 0 ? .large : .small)
+    }
+
     static func resized(full: Bool, translation: CGFloat) -> Bool {
         if translation > 14 { return true }
         if translation < -14 { return false }
@@ -175,13 +185,13 @@ private struct EditorCardLayout: Layout {
 /// resizes. The container moves with the other cards, including on reorder.
 struct EditorRowTransition: ViewModifier {
     let editorSelected: Bool?
-    let half: Bool
+    let size: PanelCardSize
     let tiles: PanelTileLayout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         if let editorSelected, !reduceMotion {
-            let width = half ? tiles.halfWidth : tiles.width
+            let width = size == .small ? tiles.halfWidth : tiles.width
             ZStack(alignment: .leading) {
                 content
                     .frame(width: width, alignment: .leading)
@@ -189,7 +199,7 @@ struct EditorRowTransition: ViewModifier {
                         // Keep position animations on neighbouring cards.
                         if editorSelected { transaction.animation = nil }
                     }
-                    .id(half)
+                    .id(size)
                     .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.14).delay(0.06)),
                                             removal: .opacity.animation(.easeOut(duration: 0.06))))
             }
@@ -226,27 +236,39 @@ struct PanelLayoutEditor: View {
     @Namespace private var highlight
     @State private var frames: [String: CGRect] = [:]
     @State private var moving: (id: String, offset: CGSize, point: CGPoint)?
-    @State private var resizing: (id: String, full: Bool)?
+    @State private var resizing: (id: String, size: PanelCardSize)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.deckInterface) private var interface
 
     var body: some View {
         let entries = manager.panelEntries.filter(\.isEnabled)
         let sections = entries.flatMap { $0.plugin?.sections ?? [] }
-        let savedWidths = manager.panelLayout.fullWidth
-        let tiles = PanelTileLayout(interface, fullWidth: previewWidths(savedWidths))
+        let saved = manager.panelLayout
+        let tiles = saved.preview(interface, resizing: resizing)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(DeckL("面板排序", "Arrange cards")).font(.headline)
                 Spacer()
+                if let id = entries.first(where: { $0.id == selection })?.sectionID,
+                   PanelTileLayout.flexibleSections.contains(id) {
+                    CardSizePicker(id: id, selection: Binding(
+                        get: { tiles.size(for: id) },
+                        set: { manager.setCardSize($0, for: id) }
+                    ))
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(maxWidth: 184, alignment: .trailing)
+                    .accessibilityIdentifier("layout.size.\(id)")
+                }
                 Button(action: close) {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).font(.title3)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(DeckL("收起排序", "Close editor"))
             }
+            .frame(minHeight: 22)
             .padding(.horizontal, 20).padding(.top, 16)
-            Text(DeckL("拖动卡片排序。选中后，左右拖动右下角切换半格和一格。",
+            Text(DeckL("拖动卡片排序。选中后，拖动右下角调整大小。",
                        "Drag to reorder. Select a card, then drag its lower-right corner to resize."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 14)
@@ -261,7 +283,7 @@ struct PanelLayoutEditor: View {
                             ForEach(sections) { section in
                                 if let entry = entries.first(where: { $0.sectionID == section.id }) {
                                     card(section, entry: entry, tiles: tiles, entries: entries,
-                                         savedFull: savedWidths.contains(section.id))
+                                         savedSize: saved.size(for: section.id))
                                         .background(GeometryReader { proxy in
                                             Color.clear.preference(key: RowFramesKey.self, value: [
                                                 section.id: proxy.frame(in: .named(PanelGeometry.coordinateSpace))
@@ -273,6 +295,7 @@ struct PanelLayoutEditor: View {
                             }
                         }
                         .animation(cardMotion, value: tiles.fullWidth)
+                        .animation(cardMotion, value: tiles.mediumSections)
                         .animation(cardMotion, value: sections.map(\.id))
                         .coordinateSpace(name: PanelGeometry.coordinateSpace)
                         .onPreferenceChange(RowFramesKey.self) { newFrames in
@@ -298,16 +321,13 @@ struct PanelLayoutEditor: View {
         reduceMotion ? nil : .interactiveSpring(response: 0.32, dampingFraction: 0.9, blendDuration: 0.1)
     }
 
-    private func previewWidths(_ saved: Set<String>) -> Set<String> {
-        guard let resizing else { return saved }
-        return resizing.full ? saved.union([resizing.id]) : saved.subtracting([resizing.id])
-    }
-
     private func card(_ section: DeckSection, entry: PluginManager.Entry,
-                      tiles: PanelTileLayout, entries: [PluginManager.Entry], savedFull: Bool) -> some View {
+                      tiles: PanelTileLayout, entries: [PluginManager.Entry], savedSize: PanelCardSize) -> some View {
         let id = section.id
         let selected = selection == entry.id
-        let full = !tiles.usesHalfWidth(id)
+        let size = tiles.size(for: id)
+        let full = size != .small
+        let threeSizes = PanelTileLayout.threeSizeSections.contains(id)
         let radius = tiles.cornerRadius(for: id)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let active = moving?.id == id
@@ -327,7 +347,7 @@ struct PanelLayoutEditor: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 if resize {
-                    Image(systemName: "arrow.left.and.right")
+                    Image(systemName: threeSizes ? "arrow.up.left.and.arrow.down.right" : "arrow.left.and.right")
                         .font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
                         .frame(width: 18, height: 18)
                         .background(Color.accentColor, in: Circle())
@@ -346,10 +366,16 @@ struct PanelLayoutEditor: View {
                     }
                     guard abs(delta.width) > 3 || abs(delta.height) > 3 else { return }
                     if resize {
-                        let proposed = PanelEditorGrid.resized(full: savedFull, translation: delta.width)
+                        let proposed: PanelCardSize
+                        if threeSizes {
+                            proposed = PanelEditorGrid.resized(size: savedSize, translation: delta)
+                        } else {
+                            let wide = PanelEditorGrid.resized(full: savedSize != .small, translation: delta.width)
+                            proposed = wide ? .medium : .small
+                        }
                         if ended {
-                            manager.setFullWidth(proposed, for: id)
-                        } else if resizing?.id != id || resizing?.full != proposed {
+                            manager.setCardSize(proposed, for: id)
+                        } else if resizing?.id != id || resizing?.size != proposed {
                             resizing = (id, proposed)
                         }
                     } else if let frame = frames[id] {
@@ -373,10 +399,10 @@ struct PanelLayoutEditor: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityIdentifier("layout.card.\(id)")
                 .accessibilityLabel(section.title)
-                .accessibilityValue(full ? DeckL("一格", "Full") : DeckL("半格", "Half"))
+                .accessibilityValue(size.title)
                 .accessibilityAction { selection = entry.id }
-                .accessibilityAction(named: Text(DeckL("卡片宽度", "Card width"))) {
-                    manager.setFullWidth(!full, for: id)
+                .accessibilityAction(named: Text(DeckL("卡片大小", "Card size"))) {
+                    manager.setCardSize(tiles.nextSize(for: id), for: id)
                 }
                 .accessibilityAdjustableAction { direction in
                     guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
