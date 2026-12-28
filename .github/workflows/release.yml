@@ -32,15 +32,31 @@ jobs:
           test -f "$app"
           unzip -t "$app"
           cp "$app" "$artifacts/"
-          git archive --format=zip --prefix="MyStatus-$version-source/" --output="$artifacts/MyStatus-$version-source.zip" HEAD -- . ':(exclude)dist'
+          git archive --format=zip --prefix="MyStatus-$version-source/" --output="$artifacts/MyStatus-$version-source.zip" HEAD -- . ':(exclude)dist' ':(exclude)Windows'
           (
             cd "$artifacts"
             sha256sum "MyStatus-$version.zip" "MyStatus-$version-source.zip" > "MyStatus-$version-SHA256SUMS.txt"
           )
+          # Windows ships with this Mac tag, even if its build number has not changed.
+          win="$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("Windows/app.manifest").find("{*}assemblyIdentity").attrib["version"])')"
+          [[ "$win" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.0$ ]]
+          name="MyStatus-Windows-${win%.0}"
+          cp "Windows/release/$name.exe" "$artifacts/"
+          (cd "$artifacts" && sha256sum "$name.exe") | diff -u Windows/release/SHA256SUMS -
+          git archive --format=zip --prefix="$name-source/" --output="$artifacts/$name-source.zip" HEAD:Windows -- . ':(exclude)release'
+          unzip -tq "$artifacts/$name-source.zip"
+          (cd "$artifacts" && sha256sum "$name.exe" "$name-source.zip" > "$name-SHA256SUMS.txt")
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
+          {
+            printf '**[macOS · ZIP](%s/MyStatus-%s.zip) · [Windows %s Beta · EXE](%s/%s.exe)**\n\n' "$base" "$version" "${win%.0}" "$base" "$name"
+            cat .github/release-notes.md
+            printf '\n\n'
+            cat Windows/release/notes.md
+          } > "$RUNNER_TEMP/combined.md"
           if gh release view "$tag" --json isDraft > "$RUNNER_TEMP/release.json" 2>/dev/null; then
             python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1]))["isDraft"] else "Release already published")' "$RUNNER_TEMP/release.json"
           else
-            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "MyStatus $version" --notes-file .github/release-notes.md
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "MyStatus $version" --notes-file "$RUNNER_TEMP/combined.md"
           fi
           gh release upload "$tag" "$artifacts"/* --clobber
-          gh release edit "$tag" --draft=false --latest
+          gh release edit "$tag" --notes-file "$RUNNER_TEMP/combined.md" --draft=false --latest

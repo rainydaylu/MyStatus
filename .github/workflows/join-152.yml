@@ -1,0 +1,71 @@
+name: Consolidate 1.5.2 downloads
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/join-152.yml"]
+permissions:
+  contents: write
+concurrency:
+  group: mystatus-release
+  cancel-in-progress: false
+jobs:
+  join:
+    if: github.repository == 'rainydaylu/MyStatus'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify both releases and move only the tested Windows assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib, subprocess, tempfile
+          def gh(*args):
+              return subprocess.check_output(['gh', *args])
+          api='repos/rainydaylu/MyStatus/releases'
+          def get(suffix):
+              return json.loads(gh('api', api+'/'+suffix))
+          def hashes(r):
+              return {a['name']:a['digest'][7:] for a in r['assets']}
+          old=get('500785329')
+          stable=get('499192712')
+          assert old['tag_name']=='windows-v0.2.4' and old['prerelease'] and not old['draft']
+          assert stable['tag_name']=='v1.5.2' and not stable['prerelease'] and not stable['draft']
+          assert get('latest')['id']==stable['id']
+          assert hashes(stable)['MyStatus-1.5.2.zip']=='70f8c9587a1603d51d22eae8f795ca7ea7a432f12c5dda941257bff9f08cb54a'
+          expected={
+              'MyStatus-Windows-0.2.4.exe':'625d77d45af355ebeb1a886c0e0fd41b38883efca3af9b345d2d3ce7806f24a8',
+              'MyStatus-Windows-0.2.4-source.zip':'b5a3465b836f5603e63ed5101bdb0b281df99cd1d265c1b79a501cb67f9b1305',
+              'MyStatus-Windows-0.2.4-SHA256SUMS.txt':'a5d0745b91026183f328b62934d0b7f30bdbdee3b5c35cad6dac57b93dd3f7cd'}
+          assert hashes(old)==expected
+          def verified(tag):
+              dest=pathlib.Path(tempfile.mkdtemp())
+              gh('release','download',tag,'-p','MyStatus-Windows-0.2.4*','-D',str(dest))
+              assert {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in dest.iterdir()}==expected
+              return dest
+          files=verified(old['tag_name'])
+          for name,sha in expected.items():
+              if name in hashes(stable):
+                  assert hashes(stable)[name]==sha
+              else:
+                  gh('release','upload','v1.5.2',str(files/name))
+          verified('v1.5.2')
+          base='https://github.com/rainydaylu/MyStatus/releases/download/v1.5.2'
+          links=f'**[macOS · ZIP]({base}/MyStatus-1.5.2.zip) · [Windows 0.2.4 Beta · EXE]({base}/MyStatus-Windows-0.2.4.exe)**'
+          if links not in stable['body']:
+              notes=links+'\n\n'+stable['body'].strip()+'\n\n'+pathlib.Path('Windows/release/notes.md').read_text()
+              assert get('499192712')['body']==stable['body']
+              gh('api','-X','PATCH',api+'/499192712','-f','body='+notes)
+          now=get('latest')
+          assert now['id']==stable['id'] and links in now['body']
+          assert hashes(now)=={**hashes(stable),**expected}
+          assert {(a['id'],a['name'],a['digest']) for a in stable['assets']} <= {(a['id'],a['name'],a['digest']) for a in now['assets']}
+          assert hashes(get('500785329'))==expected
+          # Keep the original Git tag for source provenance.
+          gh('api','-X','DELETE',api+'/500785329')
+          print('Verified all six downloads and retired only the duplicate prerelease.')
+          PY

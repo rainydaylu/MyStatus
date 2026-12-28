@@ -11,11 +11,11 @@
 <p align="center">
   <a href="https://github.com/rainydaylu/MyStatus/releases/latest#assets"><img src="docs/images/download-mac-en.svg" width="190" height="40" alt="Download for Mac"></a>
   &nbsp;
-  <a href="https://github.com/rainydaylu/MyStatus/releases/download/windows-v0.2.4/MyStatus-Windows-0.2.4.exe"><img src="Windows/docs/download-windows-en.svg" width="174" height="40" alt="Windows Beta"></a>
+  <a href="https://github.com/rainydaylu/MyStatus/releases/latest/download/MyStatus-Windows-0.2.4.exe"><img src="Windows/docs/download-windows-en.svg" width="174" height="40" alt="Windows Beta"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/rainydaylu/MyStatus/releases/latest">Mac v1.5.2</a> &nbsp;·&nbsp; <a href="https://github.com/rainydaylu/MyStatus/releases/tag/windows-v0.2.4">Windows 0.2.4 Beta</a>
+  <a href="https://github.com/rainydaylu/MyStatus/releases/latest">Mac v1.5.2</a> &nbsp;·&nbsp; <a href="https://github.com/rainydaylu/MyStatus/releases/latest#assets">Windows 0.2.4 Beta</a>
   <br>
   <a href="README.zh-CN.md">简体中文</a>
 </p>
@@ -40,7 +40,7 @@
 
 ## Windows 11
 
-Download [MyStatus-Windows-0.2.4.exe](https://github.com/rainydaylu/MyStatus/releases/download/windows-v0.2.4/MyStatus-Windows-0.2.4.exe) and run it directly. Click the tray icon to open the panel, or right-click it for **Settings**. Choose **Arrange** to drag cards into empty space and resize them from the lower-right corner.
+Download [MyStatus-Windows-0.2.4.exe](https://github.com/rainydaylu/MyStatus/releases/latest/download/MyStatus-Windows-0.2.4.exe) and run it directly. Click the tray icon to open the panel, or right-click it for **Settings**. Choose **Arrange** to drag cards into empty space and resize them from the lower-right corner.
 
 <p align="center">
   <img src="Windows/docs/arrange.png" width="740" alt="MyStatus for Windows with visibility switches, drag handles and a live layout preview">
@@ -50,7 +50,7 @@ Keep network speed or CPU usage on the desktop with the floating ball. Clipboard
 
 **Beta status**　This portable build is unsigned. We tested it in a Windows 11 ARM64 virtual machine. Physical x64 PCs remain untested. External display brightness control depends on the monitor and connection.
 
-[Release and checksums](https://github.com/rainydaylu/MyStatus/releases/tag/windows-v0.2.4) · [Windows features, privacy and build instructions (中文)](Windows/README.md) · [Test results](Windows/docs/verification.txt)
+[Release and checksums](https://github.com/rainydaylu/MyStatus/releases/latest#assets) · [Windows features, privacy and build instructions (中文)](Windows/README.md) · [Test results](Windows/docs/verification.txt)
 
 ---
 

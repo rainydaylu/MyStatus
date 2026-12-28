@@ -2,7 +2,9 @@
 
 Windows 11 公开测试版，使用 C#、WPF、.NET Framework 4.8 和 Windows 原生接口。与 macOS 版分别构建，沿用已有的 Windows 布局、尺寸和主题设置。
 
-[下载 Windows 版 EXE](https://github.com/rainydaylu/MyStatus/releases/download/windows-v0.2.4/MyStatus-Windows-0.2.4.exe) · [发行说明与 SHA256 校验值](https://github.com/rainydaylu/MyStatus/releases/tag/windows-v0.2.4) · [返回项目主页](../README.zh-CN.md)
+[下载 Windows 版 EXE](https://github.com/rainydaylu/MyStatus/releases/latest/download/MyStatus-Windows-0.2.4.exe) · [发行说明与 SHA256 校验值](https://github.com/rainydaylu/MyStatus/releases/latest#assets) · [返回项目主页](../README.zh-CN.md)
+
+Windows 测试版和 Mac 正式版共用同一个 [发布页](https://github.com/rainydaylu/MyStatus/releases/latest)。应用内检查更新时，0.2.4 显示的是共用的发布编号。Windows 客户端的版本号见 EXE 文件名。
 
 ## 使用
 

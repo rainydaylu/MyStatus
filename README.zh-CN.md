@@ -11,11 +11,11 @@
 <p align="center">
   <a href="https://github.com/rainydaylu/MyStatus/releases/latest#assets"><img src="docs/images/download-mac-zh.svg" width="150" height="40" alt="下载 Mac 版"></a>
   &nbsp;
-  <a href="https://github.com/rainydaylu/MyStatus/releases/download/windows-v0.2.4/MyStatus-Windows-0.2.4.exe"><img src="Windows/docs/download-windows-zh.svg" width="206" height="40" alt="下载 Windows 测试版"></a>
+  <a href="https://github.com/rainydaylu/MyStatus/releases/latest/download/MyStatus-Windows-0.2.4.exe"><img src="Windows/docs/download-windows-zh.svg" width="206" height="40" alt="下载 Windows 测试版"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/rainydaylu/MyStatus/releases/latest">Mac 正式版 v1.5.2</a> &nbsp;·&nbsp; <a href="https://github.com/rainydaylu/MyStatus/releases/tag/windows-v0.2.4">Windows 测试版 0.2.4</a>
+  <a href="https://github.com/rainydaylu/MyStatus/releases/latest">Mac 正式版 v1.5.2</a> &nbsp;·&nbsp; <a href="https://github.com/rainydaylu/MyStatus/releases/latest#assets">Windows 测试版 0.2.4</a>
   <br>
   <a href="README.md">English</a>
 </p>
@@ -40,7 +40,7 @@
 
 ## Windows 11
 
-下载 [MyStatus-Windows-0.2.4.exe](https://github.com/rainydaylu/MyStatus/releases/download/windows-v0.2.4/MyStatus-Windows-0.2.4.exe)，直接运行。点击系统托盘图标打开面板，右键进入「设置」。点右上角「排序」，就能把卡片拖到空白处，或用右下角的手柄调整大小。
+下载 [MyStatus-Windows-0.2.4.exe](https://github.com/rainydaylu/MyStatus/releases/latest/download/MyStatus-Windows-0.2.4.exe)，直接运行。点击系统托盘图标打开面板，右键进入「设置」。点右上角「排序」，就能把卡片拖到空白处，或用右下角的手柄调整大小。
 
 <p align="center">
   <img src="Windows/docs/arrange.png" width="740" alt="Windows 11 独立设置窗口，左侧为栏目开关和排序手柄，右侧为可拖动的卡片预览">
@@ -50,7 +50,7 @@
 
 **测试版说明**　0.2.4 免安装，未签名。已在 Windows 11 ARM64 虚拟机验证，尚未在 x64 实机上测试。外接屏亮度控制取决于显示器和连接方式。
 
-[下载与校验值](https://github.com/rainydaylu/MyStatus/releases/tag/windows-v0.2.4) · [Windows 功能、隐私与构建说明](Windows/README.md) · [测试记录](Windows/docs/verification.txt)
+[下载与校验值](https://github.com/rainydaylu/MyStatus/releases/latest#assets) · [Windows 功能、隐私与构建说明](Windows/README.md) · [测试记录](Windows/docs/verification.txt)
 
 ---
 
