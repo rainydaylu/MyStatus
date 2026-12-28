@@ -5,22 +5,23 @@
 <h1 align="center">MyStatus</h1>
 
 <p align="center">
-  <strong>从菜单栏掌握 Mac 状态。</strong> 查看系统负载，调节屏幕和音量，找回刚才复制的内容。
+  从 Mac 菜单栏或 Windows 系统托盘查看电脑状态、调节亮度与音量，找回刚复制的内容。
 </p>
 
 <p align="center">
   <a href="https://github.com/rainydaylu/MyStatus/releases/latest#assets"><img src="docs/images/download-mac-zh.svg" width="150" height="40" alt="下载 Mac 版"></a>
   &nbsp;
-  <a href="https://github.com/rainydaylu/MyStatus/releases/latest"><img src="docs/images/github-release-zh.svg" width="140" height="40" alt="查看发行版"></a>
+  <a href="https://github.com/rainydaylu/MyStatus/releases/download/windows-v0.2.4/MyStatus-Windows-0.2.4.exe"><img src="Windows/docs/download-windows-zh.svg" width="206" height="40" alt="下载 Windows 测试版"></a>
 </p>
 
 <p align="center">
-  <em>v1.5.2 · Apple 芯片 Mac（M1 或更新）· macOS 13 或更新版本</em>
+  <a href="https://github.com/rainydaylu/MyStatus/releases/latest">Mac 正式版 v1.5.2</a> &nbsp;·&nbsp; <a href="https://github.com/rainydaylu/MyStatus/releases/tag/windows-v0.2.4">Windows 测试版 0.2.4</a>
   <br>
   <a href="README.md">English</a>
 </p>
 
 <p align="center">
+  <a href="#windows-11">Windows 11</a> &nbsp;·&nbsp;
   <a href="#安装与上手">安装与上手</a> &nbsp;·&nbsp;
   <a href="#查看系统状态">系统状态</a> &nbsp;·&nbsp;
   <a href="#显示声音与连接">显示与声音</a> &nbsp;·&nbsp;
@@ -37,7 +38,25 @@
 
 ---
 
+## Windows 11
+
+下载 [MyStatus-Windows-0.2.4.exe](https://github.com/rainydaylu/MyStatus/releases/download/windows-v0.2.4/MyStatus-Windows-0.2.4.exe)，直接运行。点击系统托盘图标打开面板，右键进入「设置」。点右上角「排序」，就能把卡片拖到空白处，或用右下角的手柄调整大小。
+
+<p align="center">
+  <img src="Windows/docs/arrange.png" width="740" alt="Windows 11 独立设置窗口，左侧为栏目开关和排序手柄，右侧为可拖动的卡片预览">
+</p>
+
+悬浮球可以常驻桌面显示网速或 CPU 占用。剪贴板历史和 CodeIsland 默认关闭，可在设置里按需开启。
+
+**测试版说明**　0.2.4 免安装，未签名。已在 Windows 11 ARM64 虚拟机验证，尚未在 x64 实机上测试。外接屏亮度控制取决于显示器和连接方式。
+
+[下载与校验值](https://github.com/rainydaylu/MyStatus/releases/tag/windows-v0.2.4) · [Windows 功能、隐私与构建说明](Windows/README.md) · [测试记录](Windows/docs/verification.txt)
+
+---
+
 ## 安装与上手
+
+### macOS · Apple 芯片（M1 或更新）· macOS 13 或更新版本
 
 1. **下载并解压。** 点击页面顶部的「下载 Mac 版」，在最新发行版的 **Assets（附件）** 中选择 MyStatus ZIP，再到访达里双击解压。
 2. **移入「应用程序」。** 把 **MyStatus.app** 拖到「应用程序」文件夹，然后打开它。
@@ -154,8 +173,10 @@
 
 ## 从源码构建
 
+Windows 版在 [Windows/](Windows/) 下构建，运行 `build.cmd` 生成应用，运行 `test.cmd` 测试。
+
 <details>
-<summary>构建应用、运行测试与开发插件</summary>
+<summary>macOS · 构建应用、运行测试与开发插件</summary>
 
 安装包含 Swift 6 或更新版本的 Xcode 命令行工具。构建支持 Liquid Glass 的版本时，请使用 macOS 26 SDK。
 
@@ -178,5 +199,5 @@ open build/MyStatus.app
   由 <a href="https://github.com/rainydaylu">rainydaylu</a> 开发 &nbsp;·&nbsp;
   <a href="THIRD_PARTY_NOTICES.md">第三方署名与许可证</a>
   <br>
-  <em>随附的 Mos 代码采用非商业用途许可证。</em>
+  <em>Mac 版随附的 Mos 代码采用非商业用途许可证。</em>
 </p>

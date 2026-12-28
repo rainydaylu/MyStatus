@@ -1,0 +1,9 @@
+build/
+MetricsTests.exe
+UiTest.exe
+*.pdb
+.DS_Store
+
+Inspect.exe
+
+ClockPlugin.dll

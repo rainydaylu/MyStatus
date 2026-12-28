@@ -1,0 +1,371 @@
+CPU 2.6% RAM 66.1% down/up 0/0 B/s disk read/write 0/0 B/s battery 100% AC True
+19 checks passed.
+panel visible True
+STEP 0
+PASS anchored
+PASS clipboard off
+PASS controls and monitors
+STEP 1
+PASS live CPU and memory
+Sound devices 2 volume 100 screens 1 cores 8
+v3panel 376 x 660 at 840.666666666667,42.6666666666666 acrylic=True
+STEP 2
+PASS display detail
+STEP 3
+v3cpu 376 x 660 at 840.666666666667,42.6666666666666 acrylic=True
+STEP 4
+Click 自定义面板
+panel visible False
+Deactivated
+PASS independent settings
+STEP 5
+v3settings 376 x 660 at 840.666666666667,42.6666666666666 acrylic=True
+STEP 6
+PASS removed tray effect
+PASS sidebar controls CPU 与 GPU
+PASS sidebar controls 内存
+PASS sidebar controls 网络
+PASS sidebar controls 磁盘
+PASS sidebar controls 电池
+PASS sidebar controls 电脑开启时间
+PASS sidebar controls 声音
+PASS sidebar controls 显示器
+PASS sidebar controls Wi-Fi
+PASS sidebar controls 蓝牙
+PASS sidebar controls 输入法
+PASS sidebar controls 传感器
+PASS sidebar search keeps controls
+Click CPU 与 GPU
+PASS select CPU from sidebar
+PASS initial half width preview
+Click 停用 内存
+PASS escape cancels the drag and leaves settings open
+PASS outside drop cancels
+PASS lift, insert marker and release
+PASS upward move persists on disk
+PASS move down and restore original order
+PASS same-slot drop is a no-op
+PASS filtered drag keeps hidden slots stable
+PASS filtered drag back
+Click 大
+Click 停用 CPU 与 GPU
+PASS disable persisted
+Click 启用 CPU 与 GPU
+PASS restore previous size
+Click 小
+panel visible True
+CPU 小 preview 138,84 dashboard 135.333333333333,83
+PASS hidden RAM and scaled dashboard 小
+panel visible False
+Deactivated
+Click 中
+panel visible True
+CPU 中 preview 312,106 dashboard 313.333333333333,105
+PASS hidden RAM and scaled dashboard 中
+panel visible False
+Deactivated
+Click 大
+panel visible True
+CPU 大 preview 312,142 dashboard 313.333333333333,141
+PASS hidden RAM and scaled dashboard 大
+panel visible False
+Deactivated
+PASS single small remains half width
+PASS three distinct rendered sizes
+PASS single small remains half width
+PASS three distinct rendered sizes
+Click 启用 内存
+Click 小
+panel visible True
+PASS two small cards share row
+panel visible False
+Deactivated
+Click 排序
+PASS arrange
+STEP 7
+v3order 376 x 660 at 840.666666666667,42.6666666666667 acrylic=True
+STEP 8
+PASS cancel sidebar to empty canvas
+PASS drop a hidden sidebar module onto the canvas
+PASS three line reorder grip
+PASS tap on resize corner does nothing
+PASS short diagonal drag does not resize
+PASS escape cancels live preview drag
+PASS drop in margin cancels
+PASS drag away from slots and save without resize
+PASS live drag saved to disk
+Click 自动排列
+PASS auto arrange command
+PASS right drag expands width only
+PASS escape discards height preview
+PASS down drag expands height
+PASS up drag reduces height
+PASS left drag shrinks width
+PASS resize leaves order intact
+Click 大
+PASS large card
+PASS editor large CPU preview
+Click 上移
+Click 排序
+PASS settings page -10
+PASS settings page -9
+PASS settings page -7
+PASS settings page -5
+PASS settings page -4
+PASS settings page -3
+PASS settings page -2
+PASS settings page -1
+PASS settings page 0
+PASS settings page 1
+PASS settings page 2
+PASS settings page 3
+PASS settings page 4
+PASS settings page 5
+PASS settings page 6
+PASS settings page 7
+PASS settings page 8
+PASS settings page 9
+PASS settings page 10
+PASS settings page 11
+Click 深色
+STEP 9
+v3darksettings 376 x 690.666666666667 at 840.666666666667,12 acrylic=True
+STEP 10
+PASS close independent window
+panel visible True
+PASS theme and ball
+PASS persist
+STEP 11
+v3dark 376 x 690.666666666667 at 840.666666666667,12 acrylic=True
+STEP 12
+STEP 13
+v3audio 376 x 690.666666666667 at 840.666666666667,12 acrylic=True
+STEP 14
+STEP 15
+v3display 376 x 690.666666666667 at 840.666666666667,12 acrylic=True
+STEP 16
+Click 打开剪贴板
+PASS clipboard view
+panel visible False
+Deactivated
+panel visible True
+PASS reopen
+PASS read output endpoint
+PASS read input endpoint
+PASS live display enumeration
+PASS keyboard layout enumeration
+PASS logical processor samples
+PASS live process activity
+Brightness-capable displays 0
+Audio endpoints 2 processors 8 displays 1
+PASS volume thresholds and mute
+PASS GDI tray rendering in light and dark at 16px
+PASS GDI tray rendering in light and dark at 20px
+PASS GDI tray rendering in light and dark at 24px
+PASS GDI tray rendering in light and dark at 32px
+PASS GDI tray rendering in light and dark at 48px
+PASS legacy migration
+PASS 0.2 migration preserves layout and drops obsolete options
+PASS cannot disable last card
+PASS invalid card size rejected
+PASS obsolete wheel settings removed
+PASS drop on empty canvas with exact offset, stationary neighbor
+PASS manual layout relaunch and reading order
+PASS hidden card returns at saved position
+PASS full row grows without overlap
+PASS snap right and displace colliding row
+PASS 250 random layout placements with no overlap
+PASS orthogonal width and height thresholds
+PASS pack manual layout
+PASS table type
+PASS color type
+PASS minute fitting
+PASS AC excluded
+PASS untrusted plugin disabled
+PASS load trusted clock example
+PASS stop extension
+PASS removed extension directory refreshed
+PASS duplicate preserves pin and snippet
+PASS RTF and plain text payload
+PASS HTML table, file and link classification
+PASS PNG preview, no blank plain copy
+PASS temporary DPAPI archive written
+PASS DPAPI archive reload
+PASS clipboard search and plain copy menu
+Click 片段
+PASS snippet filter
+Click 图片
+PASS image filter
+Click 全部
+PASS two-column table preview
+PASS limit retains pinned rows
+PASS clear only unpinned rows
+PASS delete entry
+PASS archive cleared on disable
+PASS no default key registrations
+PASS shortcut mapping, without OS interception
+PASS narrow battery card renders during scale change
+PASS all cards 50% size 1
+PASS all cards 50% size 2
+PASS all cards 50% size 3
+PASS all cards 125% size 1
+PASS all cards 125% size 2
+PASS all cards 125% size 3
+PASS detail Cpu
+PASS detail Ram
+PASS detail Network
+PASS detail Disk
+PASS detail Power
+PASS detail Uptime
+PASS detail Sound
+PASS detail Display
+PASS detail Wifi
+PASS detail Bluetooth
+PASS detail Input
+PASS detail Sensors
+PASS mock fan starts automatic
+PASS mock fan slider reveals restore immediately
+STEP 17
+PASS mock fan latest RPM applied
+Click 恢复自动
+PASS mock fan restore automatic
+panel visible False
+Deactivated
+STEP 18
+Click 2 秒
+PASS refresh interval
+Click 纯色
+PASS solid appearance
+Click 云母
+PASS mica appearance
+Click 亚克力
+PASS acrylic appearance
+Click 浅色
+PASS appearance sliders persist
+Click 恢复外观
+PASS restore appearance
+Click 启用 悬浮球
+PASS enable ball in sidebar
+Click 关闭悬浮球
+PASS close ball
+PASS ball sidebar synchronized
+PASS default combined tray icon active
+Click 停用 三合一状态图标
+PASS static tray icon choice persisted
+Click 启用 三合一状态图标
+PASS combined tray icon restored
+PASS wheel control removed from sidebar
+PASS opt-in shortcuts only
+Click 5 分钟
+Click 查看详情
+panel visible True
+PASS network detail history interval
+panel visible False
+Deactivated
+Click 查看详情
+panel visible True
+PASS hidden card detail without enabling
+panel visible False
+Deactivated
+PASS update filtering with local release data
+PASS CodeIsland age and child filtering with local fixtures
+Click 启用 CodeIsland
+PASS CodeIsland visible
+Click 详细设置
+Click 10 分
+PASS island detail options
+Click 详细设置   ›
+PASS both entries use same settings window
+Click 停用 CodeIsland
+PASS CodeIsland stopped
+Click 大
+STEP 19
+v3size 376 x 690.666666666667 at 840.666666666667,12 acrylic=True
+STEP 20
+PASS English sidebar
+STEP 21
+panel visible True
+panel visible False
+Deactivated
+STEP 22
+PASS right mouse-up opens tray flyout
+PASS five menu targets at least 34 DIPs
+PASS all tray commands accessible
+Click 悬浮球
+PASS menu enables ball and closes
+STEP 23
+PASS compact round CPU widget
+PASS bottom-right opens inwards
+Click 网络
+PASS pin download speed and collapse
+PASS pinned reading persists
+PASS top-left opens inwards
+Click CPU
+PASS disabled primary falls back to another reading
+PASS no selected readings keeps launcher
+STEP 24
+Click 悬浮球设置
+PASS ball opens reading preferences
+STEP 25
+STEP 26
+PASS right mouse-up opens tray flyout
+PASS five menu targets at least 34 DIPs
+PASS all tray commands accessible
+PASS tray clamped to work area
+Click 剪贴板
+panel visible True
+PASS menu opens clipboard
+panel visible False
+Deactivated
+Click 设置
+PASS menu opens settings
+Click 打开 MyStatus
+panel visible True
+PASS menu opens main panel
+panel visible False
+Deactivated
+Click 悬浮球
+PASS tray disables ball
+Click 退出 MyStatus
+PASS tray exits
+
+Mouse input checks
+PASS pointer is over test CPU grip
+PASS test grip pressed and captured
+PASS mouse drag shows insertion guide
+PASS drag preview does not commit before release
+PASS drop into Wi-Fi slot without toggling CPU
+PASS read back drag order
+PASS pointer is over test CPU grip
+PASS test grip pressed and captured
+PASS mouse drag shows insertion guide
+PASS list scrolls at lower edge
+PASS drop at last slot after scrolling
+
+Card dragging and resizing
+PASS test 0 hit resize handle
+PASS gesture 0 captured
+PASS live target 1 before release
+PASS gesture 0 committed correctly
+PASS test 1 hit resize handle
+PASS gesture 1 captured
+PASS live target 2 before release
+PASS gesture 1 committed correctly
+PASS test 2 hit resize handle
+PASS gesture 2 captured
+PASS live target 3 before release
+PASS gesture 2 committed correctly
+PASS test 3 hit resize handle
+PASS gesture 3 captured
+PASS live target 2 before release
+PASS gesture 3 committed correctly
+PASS test 4 hit resize handle
+PASS gesture 4 captured
+PASS live target 1 before release
+PASS gesture 4 committed correctly
+PASS test 5 hit card body
+PASS gesture 5 captured
+PASS live target 1 before release
+PASS gesture 5 committed correctly
+PASS reload custom position and displaced neighbor
+PASS dashboard uses the saved placement

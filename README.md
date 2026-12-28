@@ -5,22 +5,23 @@
 <h1 align="center">MyStatus</h1>
 
 <p align="center">
-  <strong>Your Mac at a glance.</strong> See system activity, adjust your screen and sound, and find what you copied, all from the menu bar.
+  Check system activity, adjust brightness and volume, and find recent copies from the macOS menu bar or the Windows system tray.
 </p>
 
 <p align="center">
   <a href="https://github.com/rainydaylu/MyStatus/releases/latest#assets"><img src="docs/images/download-mac-en.svg" width="190" height="40" alt="Download for Mac"></a>
   &nbsp;
-  <a href="https://github.com/rainydaylu/MyStatus/releases/latest"><img src="docs/images/github-release-en.svg" width="170" height="40" alt="GitHub Release"></a>
+  <a href="https://github.com/rainydaylu/MyStatus/releases/download/windows-v0.2.4/MyStatus-Windows-0.2.4.exe"><img src="Windows/docs/download-windows-en.svg" width="174" height="40" alt="Windows Beta"></a>
 </p>
 
 <p align="center">
-  <em>v1.5.2 · Apple silicon Macs (M1 or newer) · macOS 13 or later</em>
+  <a href="https://github.com/rainydaylu/MyStatus/releases/latest">Mac v1.5.2</a> &nbsp;·&nbsp; <a href="https://github.com/rainydaylu/MyStatus/releases/tag/windows-v0.2.4">Windows 0.2.4 Beta</a>
   <br>
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
 <p align="center">
+  <a href="#windows-11">Windows 11</a> &nbsp;·&nbsp;
   <a href="#getting-started">Getting started</a> &nbsp;·&nbsp;
   <a href="#understand-your-macs-activity">System activity</a> &nbsp;·&nbsp;
   <a href="#adjust-display-sound-and-connections">Display and sound</a> &nbsp;·&nbsp;
@@ -37,7 +38,25 @@
 
 ---
 
+## Windows 11
+
+Download [MyStatus-Windows-0.2.4.exe](https://github.com/rainydaylu/MyStatus/releases/download/windows-v0.2.4/MyStatus-Windows-0.2.4.exe) and run it directly. Click the tray icon to open the panel, or right-click it for **Settings**. Choose **Arrange** to drag cards into empty space and resize them from the lower-right corner.
+
+<p align="center">
+  <img src="Windows/docs/arrange.png" width="740" alt="MyStatus for Windows with visibility switches, drag handles and a live layout preview">
+</p>
+
+Keep network speed or CPU usage on the desktop with the floating ball. Clipboard history and CodeIsland are optional and off by default.
+
+**Beta status**　This portable build is unsigned. We tested it in a Windows 11 ARM64 virtual machine. Physical x64 PCs remain untested. External display brightness control depends on the monitor and connection.
+
+[Release and checksums](https://github.com/rainydaylu/MyStatus/releases/tag/windows-v0.2.4) · [Windows features, privacy and build instructions (中文)](Windows/README.md) · [Test results](Windows/docs/verification.txt)
+
+---
+
 ## Getting started
+
+### macOS · Apple silicon (M1 or newer) · macOS 13 or later
 
 1. **Download and unzip.** Choose the MyStatus ZIP under **Assets** on the latest release page, then double-click it in Finder.
 2. **Move the app to Applications.** Drag **MyStatus.app** into the **Applications** folder and open it.
@@ -149,8 +168,10 @@ Enable the extensions you want in **Edit Controls**. **Plugin updates** can chec
 
 ## Build from source
 
+For Windows, run `build.cmd` and `test.cmd` from the [Windows/](Windows/) directory.
+
 <details>
-<summary>Build the app, run tests, and develop plugins</summary>
+<summary>macOS · Build the app, run tests, and develop plugins</summary>
 
 Install the Xcode Command Line Tools with Swift 6 or later. Use the macOS 26 SDK when building with Liquid Glass support.
 
@@ -173,5 +194,5 @@ Debug and installed launches share a single-instance guard. Keyboard interceptio
   Made by <a href="https://github.com/rainydaylu">rainydaylu</a> &nbsp;·&nbsp;
   <a href="THIRD_PARTY_NOTICES.md">Third-party credits and licenses</a>
   <br>
-  <em>The bundled Mos code is licensed for noncommercial use.</em>
+  <em>The Mos code bundled with the Mac app is licensed for noncommercial use.</em>
 </p>

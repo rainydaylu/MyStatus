@@ -1,0 +1,51 @@
+name: Publish Windows preview
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Windows/release/MyStatus-Windows-*.exe"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mystatus-windows-preview
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Windows
+          persist-credentials: false
+      - name: Package the verified Windows build
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("Windows/app.manifest").find("{*}assemblyIdentity").attrib["version"])')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.0$ ]]
+          version="${version%.0}"
+          name="MyStatus-Windows-$version"
+          tag="windows-v$version"
+          out="$RUNNER_TEMP/$name"
+          mkdir -p "$out"
+          cp "Windows/release/$name.exe" "$out/"
+          (cd "$out" && sha256sum "$name.exe") | diff -u Windows/release/SHA256SUMS -
+          git archive --format=zip --prefix="$name-source/" --output="$out/$name-source.zip" HEAD:Windows -- . ':(exclude)release'
+          unzip -tq "$out/$name-source.zip"
+          (cd "$out" && sha256sum "$name.exe" "$name-source.zip" > "$name-SHA256SUMS.txt")
+          echo "tag=$tag" >> "$GITHUB_ENV"
+          echo "out=$out" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_ENV"
+      - name: Publish a Windows prerelease without changing Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "$tag" "$out"/* --target "$GITHUB_SHA" \
+            --title "MyStatus for Windows $version Beta" \
+            --notes-file Windows/release/notes.md --prerelease --latest=false
